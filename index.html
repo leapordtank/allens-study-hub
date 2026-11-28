@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="toon">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Allen's Study Hub</title>
+    <meta name="description" content="my self-specified study launcher" />
+    <meta name="theme-color" content="#D9483B" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Study Hub" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <script>
+      // Apply the saved theme before first paint (localStorage is a cache of the IndexedDB setting).
+      (function () {
+        var d = document.documentElement;
+        var t = 'system', deco = true;
+        try {
+          var s = localStorage.getItem('sh-theme');
+          if (s) t = JSON.parse(s);
+          var dd = localStorage.getItem('sh-decorations');
+          if (dd) deco = JSON.parse(dd);
+        } catch (e) {}
+        if (t === 'system') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'toon-night' : 'toon';
+        d.setAttribute('data-theme', t);
+        d.setAttribute('data-deco', deco ? 'on' : 'off');
+      })();
+    </script>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="wob1" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="1" />
+          <feDisplacementMap in="SourceGraphic" scale="2.5" />
+        </filter>
+        <filter id="wob2" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="7" />
+          <feDisplacementMap in="SourceGraphic" scale="2.5" />
+        </filter>
+        <filter id="wob3" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="13" />
+          <feDisplacementMap in="SourceGraphic" scale="2.5" />
+        </filter>
+      </defs>
+    </svg>
+    <div id="root"></div>
+    <noscript>Study Hub needs JavaScript turned on.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

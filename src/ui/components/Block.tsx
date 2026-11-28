@@ -1,0 +1,347 @@
+// Reviewer rendering in the make-reviewer house style, with optional Cover mode (Recite, R9).
+import { createContext, Fragment, useContext, useMemo, useState, type ReactElement } from 'react';
+import type { Block, Card, Lesson, ReviewPack } from '../../types';
+import { Markup } from './Markup';
+import { headingCount, lessonDefs, type DefItemRef } from '../../core/blocks';
+
+export type DefMark = 'got' | 'miss';
+
+interface Ctx {
+  images: Record<string, string>;
+  cover: boolean;
+  revealed: Set<string>;
+  reveal: (k: string) => void;
+  defRefs: WeakMap<object, DefItemRef>;
+  marks: Record<string, DefMark>;
+  onMark?: (ref: DefItemRef, got: boolean) => void;
+  openImage: (src: string) => void;
+}
+const RC = createContext<Ctx | null>(null);
+const useRC = () => useContext(RC)!;
+
+function Img({ id, width }: { id: string; width?: number }): ReactElement | null {
+  const { images, openImage } = useRC();
+  const src = images[id];
+  if (!src) return null;
+  return (
+    <img
+      className="rv-img"
+      src={src}
+      alt=""
+      loading="lazy"
+      style={width ? { width: Math.min(width, 700) } : undefined}
+      onClick={() => openImage(src)}
+    />
+  );
+}
+
+function Blocks({ blocks, keyPrefix, anchor }: { blocks: Block[]; keyPrefix: string; anchor?: string }): ReactElement {
+  return (
+    <>
+      {blocks.map((b, i) => {
+        const prev = blocks[i - 1];
+        const count = prev?.type === 'h2' ? headingCount(prev.text) : null;
+        const v = <BlockView key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} />;
+        return anchor ? (
+          <div key={i} id={`blk-${anchor}-${i}`} className="rv-anchor">
+            {v}
+          </div>
+        ) : (
+          v
+        );
+      })}
+    </>
+  );
+}
+
+function CountedList({ items, k, count }: { items: { text: string; level: number }[]; k: string; count: number }): ReactElement {
+  const { revealed, reveal } = useRC();
+  const shown = items.filter((_, i) => revealed.has(`${k}#${i}`)).length;
+  return (
+    <>
+      <ul className="rv-list">
+        {items.map((it, i) =>
+          revealed.has(`${k}#${i}`) ? (
+            <ListItem key={i} it={it} />
+          ) : null,
+        )}
+      </ul>
+      {shown < items.length && (
+        <button className="cover" onClick={() => reveal(`${k}#${shown}`)}>
+          Recall item {shown + 1} of {Math.max(count, items.length)} in your head, then tap to reveal next
+        </button>
+      )}
+    </>
+  );
+}
+
+function ListItem({ it }: { it: { text: string; level: number } }): ReactElement {
+  const numbered = /^([0-9]+|[a-zA-Z]|[ivxIVX]+)[.)]\s/.test(it.text);
+  return (
+    <li className={`lvl${Math.min(it.level, 2)}${numbered ? ' numbered' : ''}`}>
+      <Markup text={it.text} />
+    </li>
+  );
+}
+
+function DefRow({ item, k }: { item: { term: string; def: Block[] }; k: string }): ReactElement {
+  const { cover, revealed, reveal, defRefs, marks, onMark } = useRC();
+  const ref = defRefs.get(item);
+  const key = ref?.key ?? k;
+  const open = !cover || revealed.has(key);
+  const mark = marks[key];
+  return (
+    <div className="rv-def">
+      <div className="rv-def__term">
+        <Markup text={item.term} />
+      </div>
+      <div className="rv-def__def">
+        {open ? (
+          <>
+            <Blocks blocks={item.def} keyPrefix={`${k}d`} />
+            {cover && ref && (
+              <div className="gotmiss">
+                {mark ? (
+                  <span className={mark === 'got' ? 'mark-got' : 'mark-miss'}>{mark === 'got' ? '✓ Got it' : '✗ Missed'}</span>
+                ) : (
+                  <>
+                    <button className="btn btn--small" onClick={() => onMark?.(ref, true)}>
+                      Got it
+                    </button>
+                    <button className="btn btn--small" onClick={() => onMark?.(ref, false)}>
+                      Missed
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <button className="cover" onClick={() => reveal(key)} aria-label={`Reveal definition of ${item.term}`}>
+            tap to reveal
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TableView({ b, k }: { b: Extract<Block, { type: 'table' }>; k: string }): ReactElement {
+  const { cover, revealed, reveal } = useRC();
+  const [coveredCols, setCovered] = useState<Set<number>>(new Set());
+  const ncols = Math.max(b.head.length, ...b.rows.map((r) => r.length), 0);
+  const toggle = (c: number) => {
+    if (!cover) return;
+    const s = new Set(coveredCols);
+    if (s.has(c)) s.delete(c);
+    else s.add(c);
+    setCovered(s);
+  };
+  const headCells = b.head.length ? b.head : null;
+  return (
+    <div className="rv-tablewrap">
+      <table className="rv-table">
+        {headCells ? (
+          <thead>
+            <tr>
+              {headCells.map((c, i) => (
+                <th
+                  key={i}
+                  className={coveredCols.has(i) ? 'is-covering' : undefined}
+                  onClick={() => toggle(i)}
+                  title={cover ? 'Tap to cover this column' : undefined}
+                >
+                  <Blocks blocks={c} keyPrefix={`${k}h${i}`} />
+                </th>
+              ))}
+            </tr>
+          </thead>
+        ) : (
+          cover && (
+            <thead>
+              <tr>
+                {Array.from({ length: ncols }, (_, i) => (
+                  <th key={i} className={coveredCols.has(i) ? 'is-covering' : undefined} onClick={() => toggle(i)}>
+                    Column {i + 1}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )
+        )}
+        <tbody>
+          {b.rows.map((r, ri) => (
+            <tr key={ri}>
+              {r.map((c, ci) => {
+                const ck = `${k}r${ri}c${ci}`;
+                const hidden = cover && coveredCols.has(ci) && !revealed.has(ck);
+                return (
+                  <td key={ci} className={b.firstCol && ci === 0 ? 'first' : undefined}>
+                    {hidden ? (
+                      <button className="cover" onClick={() => reveal(ck)}>
+                        tap to reveal
+                      </button>
+                    ) : (
+                      <Blocks blocks={c} keyPrefix={ck} />
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BlockView({ b, k, counted }: { b: Block; k: string; counted: number | null }): ReactElement | null {
+  const { cover } = useRC();
+  switch (b.type) {
+    case 'h2':
+      return <h3 className="rv-h2">{b.text}</h3>;
+    case 'p':
+      return (
+        <p>
+          <Markup text={b.text} />
+        </p>
+      );
+    case 'note':
+      return (
+        <p className="rv-note">
+          <strong>* </strong>
+          <Markup text={b.text} />
+        </p>
+      );
+    case 'list':
+      if (cover && counted) return <CountedList items={b.items} k={k} count={counted} />;
+      return (
+        <ul className="rv-list">
+          {b.items.map((it, i) => (
+            <ListItem key={i} it={it} />
+          ))}
+        </ul>
+      );
+    case 'defs':
+      return (
+        <div className="rv-defs">
+          {b.items.map((it, i) => (
+            <DefRow key={i} item={it} k={`${k}.${i}`} />
+          ))}
+        </div>
+      );
+    case 'table':
+      return <TableView b={b} k={k} />;
+    case 'image':
+      return <Img id={b.src} width={b.width} />;
+    case 'side':
+      return (
+        <div className="rv-side">
+          <div>
+            <Blocks blocks={b.text} keyPrefix={`${k}t`} />
+          </div>
+          <div className="rv-side__figs">
+            {b.images.map((id, i) => (
+              <Img key={i} id={id} />
+            ))}
+          </div>
+        </div>
+      );
+    case 'row':
+      return (
+        <div className="rv-row">
+          {b.cols.map((c, i) => (
+            <div key={i}>
+              <Blocks blocks={c} keyPrefix={`${k}c${i}`} />
+            </div>
+          ))}
+        </div>
+      );
+    default: {
+      const t = (b as { text?: unknown }).text;
+      return typeof t === 'string' ? <p>{t}</p> : null;
+    }
+  }
+}
+
+export interface ReviewerProps {
+  pack: ReviewPack;
+  lessons: Lesson[];
+  cover?: boolean;
+  marks?: Record<string, DefMark>;
+  onMark?: (lesson: Lesson, ref: DefItemRef, got: boolean) => void;
+  revealed?: Set<string>;
+  onReveal?: (key: string) => void;
+}
+
+export function Reviewer({ pack, lessons, cover = false, marks = {}, onMark, revealed: rev, onReveal }: ReviewerProps): ReactElement {
+  const [own, setOwn] = useState<Set<string>>(new Set());
+  const revealed = rev ?? own;
+  const [viewer, setViewer] = useState<string | null>(null);
+  const { defRefs, lessonOf } = useMemo(() => {
+    const m = new WeakMap<object, DefItemRef>();
+    const lo = new Map<string, Lesson>();
+    for (const l of lessons) {
+      const refs = lessonDefs(l, pack.cards as Card[]);
+      // lessonDefs walks in the same depth-first order used for rendering
+      let n = 0;
+      const visit = (blocks: Block[]) => {
+        for (const b of blocks) {
+          if (b.type === 'defs') {
+            for (const it of b.items) {
+              const r = refs[n++];
+              if (r) {
+                m.set(it, r);
+                lo.set(r.key, l);
+              }
+            }
+            for (const it of b.items) visit(it.def ?? []);
+          } else if (b.type === 'side') visit(b.text ?? []);
+          else if (b.type === 'row') (b.cols ?? []).forEach(visit);
+        }
+      };
+      visit(l.blocks);
+    }
+    return { defRefs: m, lessonOf: lo };
+  }, [pack, lessons]);
+  const ctx: Ctx = {
+    images: pack.images,
+    cover,
+    revealed,
+    reveal: (k) => (onReveal ? onReveal(k) : setOwn((s) => new Set(s).add(k))),
+    defRefs,
+    marks,
+    onMark: (ref, got) => {
+      const l = lessonOf.get(ref.key);
+      if (l) onMark?.(l, ref, got);
+    },
+    openImage: setViewer,
+  };
+  return (
+    <RC.Provider value={ctx}>
+      <div className={`reviewer${cover ? ' cover-mode' : ''}`}>
+        {lessons.map((l) => (
+          <Fragment key={l.id}>
+            <h2 className="rv-h1" id={`lesson-${l.id}`}>
+              {l.title}
+            </h2>
+            {l.keyTerms.length > 0 && (
+              <p className="rv-keyterms">
+                <strong>Key terms:</strong> {l.keyTerms.join(' · ')}
+              </p>
+            )}
+            <Blocks blocks={l.blocks} keyPrefix={l.id} anchor={l.id} />
+          </Fragment>
+        ))}
+      </div>
+      {viewer && (
+        <div className="viewer" onClick={() => setViewer(null)} role="dialog" aria-label="Image">
+          <img src={viewer} alt="" style={{ maxWidth: '100vw' }} />
+          <button className="btn" onClick={() => setViewer(null)}>
+            Close
+          </button>
+        </div>
+      )}
+    </RC.Provider>
+  );
+}
