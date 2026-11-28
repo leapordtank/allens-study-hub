@@ -1,0 +1,12 @@
+node_modules
+dist
+dev-dist
+samples/
+*.reviewpack.json
+!tests/fixtures/mini.reviewpack.json
+test-results/
+playwright-report/
+blob-report/
+.vite
+*.log
+.claude/settings.local.json
