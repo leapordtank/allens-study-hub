@@ -8,6 +8,8 @@ import { fmt, isBreak, remaining } from '../core/timer';
 import { useLive, useSettings } from '../apps/shared/hooks';
 import * as repo from '../db/repo';
 import { localDate } from '../core/dates';
+import { goalProgress } from '../core/gamify';
+import { GoalRing } from '../apps/Trophies/Trophies';
 
 export function studyMenuItems(): MenuItem[] {
   return [
@@ -19,6 +21,10 @@ export function studyMenuItems(): MenuItem[] {
     { label: 'Timer', icon: 'timer', onClick: () => open('timer') },
     { label: 'Search', icon: 'search', onClick: () => open('search') },
     { label: 'Shop', icon: 'shop', onClick: () => open('shop') },
+    { label: 'Trophies', icon: 'trophy', onClick: () => open('trophy') },
+    { sep: true },
+    { label: 'Pack Studio', icon: 'studio', onClick: () => open('studio') },
+    { label: 'New pack…', icon: 'pack', onClick: () => void import('../apps/PackStudio/NewPack').then((m) => m.newPackDialog()), testId: 'menu-newpack' },
     { sep: true },
     { label: 'Import files…', icon: 'import', onClick: () => open('import') },
     { label: 'Backup & Sync…', icon: 'backup', onClick: () => open('backup') },
@@ -81,6 +87,18 @@ function TrayTimer(): ReactElement {
   );
 }
 
+function TrayGoal(): ReactElement | null {
+  const s = useSettings();
+  const r = useLive(() => repo.getRewards(), []);
+  if (!r) return null;
+  const g = goalProgress(r, localDate(), s.goalXp);
+  return (
+    <button className="tray__btn" onClick={() => open('trophy')} title={`Daily goal: ${g.xp} / ${s.goalXp} XP`} aria-label={`Daily goal ${g.pct}%`} data-testid="tray-goal">
+      <GoalRing pct={g.pct} size={18} />
+    </button>
+  );
+}
+
 export function Taskbar(): ReactElement {
   const { wins, active } = useWm();
   const s = useSettings();
@@ -107,6 +125,7 @@ export function Taskbar(): ReactElement {
       </div>
       <div className="tray">
         <TrayTimer />
+        <TrayGoal />
         {s.hearts && rewards && (
           <span className="tray__btn tray__hearts" title="Hearts" data-testid="tray-hearts">
             <Icon name="heart" /> {rewards.hearts}

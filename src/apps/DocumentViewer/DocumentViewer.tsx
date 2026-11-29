@@ -78,6 +78,7 @@ export function DocumentViewer(): ReactElement {
     { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: id }) },
     { label: 'Recite (cover mode)', icon: 'recite', onClick: () => setCover(true) },
     { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: id }) },
+    { label: 'Edit in Pack Studio', icon: 'studio', onClick: () => open('studio', { id }) },
   ];
   const lessonMenu = (): MenuItem[] =>
     pack.data.lessons.map((l) => ({
@@ -150,6 +151,9 @@ export function DocumentViewer(): ReactElement {
         </button>
         <button className="btn btn--small" aria-pressed={cover} onClick={() => setCover((c) => !c)} data-testid="cover-mode">
           <Icon name="recite" /> Cover mode
+        </button>
+        <button className="btn btn--small" onClick={() => open('studio', { id })} data-testid="doc-edit">
+          <Icon name="studio" /> Edit
         </button>
         <button className="btn btn--small" aria-pressed={findOpen} onClick={() => setFindOpen((f) => !f)}>
           Find

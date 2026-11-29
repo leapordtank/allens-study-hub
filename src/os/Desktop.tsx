@@ -109,6 +109,7 @@ export function Desktop(): ReactElement {
     app('learn', 'Learn', 'learn'),
     app('timer', 'Timer', 'timer'),
     app('import', 'Import', 'import'),
+    app('studio', 'Pack Studio', 'studio'),
     app('bin', 'Recycle Bin', binFull ? 'binFull' : 'binEmpty'),
     ...(pinned ?? []).map((it) => ({ id: 'pin-' + it.id, label: it.name, icon: KIND_ICON[it.kind], run: () => openItem(it), pinnedItemId: it.id })),
   ];

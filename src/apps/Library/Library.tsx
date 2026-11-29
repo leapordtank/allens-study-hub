@@ -102,6 +102,7 @@ export function Library(): ReactElement {
     return [
     { label: 'New Folder', keys: 'Ctrl+Shift+N', icon: 'folder', onClick: () => newFolder(folder) },
     { label: 'Import files…', icon: 'import', onClick: () => open('import', { folderId: folder }) },
+    { label: 'New pack…', icon: 'pack', onClick: () => void import('../PackStudio/NewPack').then((m) => m.newPackDialog()) },
     { sep: true },
     { label: 'Open', keys: 'Enter', disabled: !one, onClick: () => one && openIt(one) },
     ...(one && one.kind !== 'folder'
@@ -110,6 +111,7 @@ export function Library(): ReactElement {
           { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: one.id }) },
           { label: 'Recite', icon: 'recite', onClick: () => open('document', { id: one.id, cover: true }) },
           { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: one.id }) },
+          { label: 'Edit in Pack Studio', icon: 'studio', onClick: () => open('studio', { id: one.id }), testId: 'menu-studio' },
         ] as MenuItem[])
       : []),
     { sep: true },
@@ -288,7 +290,7 @@ export function Library(): ReactElement {
                     onRenamed={() => setRenaming(null)}
                     onMenu={(x, y) => {
                       if (!sel.includes(r.it.id)) setSel([r.it.id]);
-                      openMenu(x, y, fileMenu(sel.includes(r.it.id) ? selItems : [r.it]).slice(3), r.it.name);
+                      openMenu(x, y, fileMenu(sel.includes(r.it.id) ? selItems : [r.it]).slice(4), r.it.name);
                     }}
                     onDropInto={(ids) => ids.forEach((id) => id !== r.it.id && repo.moveItem(id, r.it.id))}
                     dragIds={sel.includes(r.it.id) ? sel : [r.it.id]}
@@ -311,7 +313,7 @@ export function Library(): ReactElement {
                   onRenamed={() => setRenaming(null)}
                   onMenu={(x, y) => {
                     if (!sel.includes(r.it.id)) setSel([r.it.id]);
-                    openMenu(x, y, fileMenu(sel.includes(r.it.id) ? selItems : [r.it]).slice(3), r.it.name);
+                    openMenu(x, y, fileMenu(sel.includes(r.it.id) ? selItems : [r.it]).slice(4), r.it.name);
                   }}
                   phone={phone}
                 />

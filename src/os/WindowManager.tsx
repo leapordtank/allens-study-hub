@@ -19,6 +19,8 @@ import { Help } from '../apps/Help/Help';
 import { Shop } from '../apps/Shop/Shop';
 import { ImageViewer } from '../apps/DocumentViewer/ImageViewer';
 import { Properties } from '../apps/Library/Properties';
+import { PackStudio } from '../apps/PackStudio/PackStudio';
+import { Trophies } from '../apps/Trophies/Trophies';
 
 const REGISTRY: Record<AppId, ComponentType> = {
   today: Today,
@@ -38,6 +40,8 @@ const REGISTRY: Record<AppId, ComponentType> = {
   image: ImageViewer,
   properties: Properties,
   breaktip: BreakTip,
+  studio: PackStudio,
+  trophy: Trophies,
 };
 
 export function WindowManager(): ReactElement {
