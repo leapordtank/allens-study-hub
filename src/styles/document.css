@@ -657,3 +657,52 @@ mark.find.is-current {
 .ghost i.past {
   background: var(--shadow);
 }
+
+/* ---------- v3 images: scale with zoom (widths are in em), a shared right figure column ---------- */
+.rv {
+  --fig-col: clamp(96px, 28%, 260px);
+}
+.rv-img {
+  max-width: 100%;
+  height: auto;
+}
+.rv-fig {
+  margin: 4px 0 12px;
+  text-align: center;
+}
+.rv-fig .rv-img {
+  display: inline-block;
+  margin: 0;
+}
+.rv-fig figcaption {
+  font-size: 0.85em;
+  color: var(--doc-muted);
+  margin-top: 2px;
+}
+.rv-side {
+  grid-template-columns: 1fr var(--fig-col);
+  gap: 12px;
+}
+.rv-side:has(.rv-side__figs.is-wide) {
+  grid-template-columns: 1fr clamp(140px, 40%, 360px);
+}
+.rv-side__figs {
+  max-width: 45vw;
+}
+.rv-side__figs .rv-img {
+  width: 100% !important;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .rv-side {
+    grid-template-columns: 1fr !important;
+  }
+  .rv-side__figs {
+    align-items: center;
+    max-width: none;
+  }
+  .rv-side__figs .rv-img {
+    width: auto !important;
+    max-width: 60%;
+  }
+}

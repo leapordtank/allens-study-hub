@@ -67,6 +67,40 @@ export function App(): ReactElement {
     document.documentElement.style.setProperty('--read-size', `${s.readingSize}px`);
   }, [s.sound, s.volume, s.autoBreaks, s.autoFocus, s.readingSize]);
 
+  // one-time note after the v3 update: Learn waits for Continue now
+  useEffect(() => {
+    if (ready && s.autoAdvanceNoteSeen === false) {
+      toast('New in v3: after each answer, press Continue. See Help → What’s new.', 6000);
+    }
+  }, [ready, s.autoAdvanceNoteSeen]);
+
+  // optional once-a-day reminder at the time he picked (the only notification besides the timer)
+  useEffect(() => {
+    if (!s.reminder) return;
+    const check = () => {
+      const now = new Date();
+      const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const day = now.toDateString();
+      let last = '';
+      try {
+        last = localStorage.getItem('sh-reminded') ?? '';
+      } catch {
+        /* ignore */
+      }
+      if (hm !== s.reminder || last === day) return;
+      try {
+        localStorage.setItem('sh-reminded', day);
+      } catch {
+        /* ignore */
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification('Study Hub', { body: 'Time for a quick study session 🙂', icon: './icon-192.png' });
+      else toast('Time for a quick study session 🙂', 8000);
+    };
+    const t = window.setInterval(check, 30000);
+    check();
+    return () => window.clearInterval(t);
+  }, [s.reminder]);
+
   // quests done, achievements and level-ups (healthy gamification: progress, never punishment)
   useEffect(
     () =>

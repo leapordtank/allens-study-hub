@@ -8,6 +8,10 @@ import { addDays, daysBetween, localDate, prettyDate } from '../../core/dates';
 import { Icon, type IconName } from '../../os/icons';
 import { MasteryBar } from '../shared/Bits';
 import { repairDay } from '../../core/rewards';
+import { goalProgress, levelInfo } from '../../core/gamify';
+import { GhostRace, GoalRing, QuestList } from '../Trophies/Trophies';
+import { mastery } from '../../core/scheduler';
+import { learnableCards } from '../../core/exclude';
 import { alertBox, confirmBox } from '../../os/Dialog';
 
 const ICON: Record<PlanItem['kind'], IconName> = { blurt: 'blurt', learn: 'learn', new: 'learn', read: 'recite', recite: 'recite' };
@@ -48,7 +52,9 @@ export function Today(): ReactElement {
     win.setTitle(`Today — ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`);
   }, []);
   if (!data) return <div className="winbody winbody--pad">Loading…</div>;
+  const goal = rewards ? goalProgress(rewards, today, s.goalXp) : { xp: 0, pct: 0, over: 0 };
   const plan = buildPlan({ packs: data.packs, today, newPerDay: s.newPerDay, mcFirst: s.answerStyle !== 'type', logsToday: data.logsToday });
+  const nearest = plan.packs[0]?.packId ?? data.packs[0]?.pack.id;
   return (
     <>
       <div className="winbody" style={{ padding: 4, gap: 6 }}>
@@ -77,6 +83,7 @@ export function Today(): ReactElement {
               </p>
             )}
             <MasteryBar m={pp.mastery} />
+            <MasteryMap pack={data.packs.find((x) => x.pack.id === pp.packId)!} />
             {pp.examTomorrow && (
               <p className="row" style={{ margin: '6px 0' }}>
                 <Icon name="warning" /> Exam tomorrow: do the full relearning pass tonight, sleep, then a 15-min top-up in the morning. No all-nighter.
@@ -109,6 +116,43 @@ export function Today(): ReactElement {
             </div>
           </fieldset>
         ))}
+        {data.packs.length > 0 && (plan.allDone || plan.packs.every((pp) => !pp.items.some((i) => !i.done))) && (
+          <fieldset className="group" style={{ margin: 0 }} data-testid="extra-practice">
+            <legend>Extra practice (study as much as you want)</legend>
+            <p className="muted" style={{ margin: '0 0 4px' }}>
+              Early practice never hurts your schedule: a card only moves up once enough time has passed.
+            </p>
+            <div className="row">
+              <button className="btn btn--small" onClick={() => open('learn', { packId: nearest, scope: 'endless', autostart: true })} data-testid="extra-endless">
+                <Icon name="learn" /> Endless
+              </button>
+              <button className="btn btn--small" onClick={() => open('learn', { packId: nearest, scope: 'weakest', autostart: true })} data-testid="extra-weakest">
+                Weakest 20
+              </button>
+              <button className="btn btn--small" onClick={() => open('learn', { packId: nearest, speed: true })}>
+                Speed run
+              </button>
+            </div>
+          </fieldset>
+        )}
+        {rewards && data.packs.length > 0 && (
+          <fieldset className="group" style={{ margin: 0 }}>
+            <legend>Goals</legend>
+            <div className="row" style={{ marginBottom: 4 }}>
+              <GoalRing pct={goal.pct} size={30} />
+              <span className="grow">
+                Daily goal: {goal.xp} / {s.goalXp} XP{goal.over ? ` (+${goal.over}%)` : ''} · Level {levelInfo(rewards.xpTotal).level}
+              </span>
+              <button className="btn btn--small" onClick={() => open('trophy')}>
+                <Icon name="trophy" /> Trophies
+              </button>
+            </div>
+            <QuestList r={rewards} />
+            <div style={{ marginTop: 6 }}>
+              <GhostRace r={rewards} />
+            </div>
+          </fieldset>
+        )}
         {history && rewards && <StreakHistory days={rewards.streakDays} frozen={rewards.frozenDays} repairs={rewards.repairs} />}
       </div>
       <div className="statusbar" style={{ alignItems: 'center' }}>
@@ -161,5 +205,35 @@ function StreakHistory({ days, frozen, repairs }: { days: string[]; frozen: stri
         A day counts after 10 questions. Missed a day in the last week? Tap it to repair it (Shop → Streak Repair). Freezes cover one missed day automatically.
       </p>
     </fieldset>
+  );
+}
+
+/** Mastery map: each lesson is a row of squares, one per card, coloured by box. Tap a lesson → its weakest cards. */
+function MasteryMap({ pack }: { pack: PlanPackInput }): ReactElement {
+  const cards = learnableCards(pack.pack.data);
+  return (
+    <div style={{ marginTop: 6 }} data-testid="mastery-map">
+      {pack.pack.data.lessons.map((l) => {
+        const cs = cards.filter((c) => c.lesson === l.id);
+        if (!cs.length) return null;
+        return (
+          <button
+            key={l.id}
+            className="btn btn--flat"
+            style={{ display: 'flex', width: '100%', gap: 6, alignItems: 'center', justifyContent: 'flex-start', padding: '2px 0', minHeight: 24, whiteSpace: 'normal', textAlign: 'left' }}
+            onClick={() => open('learn', { packId: pack.pack.id, scope: 'weakest', lessonId: l.id, autostart: true })}
+            title={`${l.title}: tap to practise its weakest cards`}
+          >
+            <span style={{ width: 120, flex: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.title}</span>
+            <span className="mastery-map" aria-label={`${l.title} mastery`}>
+              {cs.map((c) => {
+                const box = pack.states.get(c.id)?.box ?? 0;
+                return <i key={c.id} className={`box-${box}`} title={`${mastery(box)}`} />;
+              })}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

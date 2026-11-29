@@ -11,6 +11,38 @@ import { cardHighlights } from '../shared/cardHighlights';
 import { confirmBox, customBox, toast } from '../../os/Dialog';
 import { Select } from '../shared/Bits';
 import { localDate, prettyDate } from '../../core/dates';
+import { open } from '../../os/wm';
+import { mastery } from '../../core/scheduler';
+import { defaultHighlights } from '../../core/highlights';
+import { buildPassage, chooseBlanks } from '../../core/defcards';
+
+const DUE_TIP = "Spaced repetition: the app brings this card back when you're about to forget it. You can still practise it any time.";
+const LEVEL_NAME = { new: 'New', learning: 'Learning', mastered: 'Mastered' } as const;
+const LEVEL_TIP = {
+  new: "New: you haven't studied this card yet.",
+  learning: "Learning: you've seen it; it comes back soon so it sticks.",
+  mastered: "Mastered: you've recalled it over spaced days. It still comes back now and then so you keep it.",
+} as const;
+
+/** How the card looks in Definition (Gizmo) style. */
+function StylePreview({ card, hl }: { card: Card; hl: string[] }): ReactElement {
+  if (!hl.length)
+    return (
+      <p className="muted" style={{ margin: '4px 0' }}>
+        Card style preview: no green words yet, so this card uses Term style (definition shown, type the term).
+      </p>
+    );
+  const p = buildPassage(card, hl, chooseBlanks(hl, 0, 0));
+  return (
+    <fieldset className="group" style={{ flex: 'none' }} data-testid="style-preview">
+      <legend>Card style preview (Definition)</legend>
+      <div className="page" style={{ padding: 8 }}>
+        {p.label && <div className="defcard__label">{p.label.replace(/\[(\d+)\] ____/g, '[$1] ______')}</div>}
+        <div>{p.text.replace(/\[(\d+)\] ____/g, '[$1] ______')}</div>
+      </div>
+    </fieldset>
+  );
+}
 
 type Col = 'lesson' | 'term' | 'prompt' | 'kind' | 'box' | 'due';
 
@@ -22,6 +54,7 @@ export function CardEditor(): ReactElement {
   const [lessonF, setLessonF] = useState('');
   const [sort, setSort] = useState<{ col: Col; dir: 1 | -1 }>({ col: 'lesson', dir: 1 });
   const [sel, setSel] = useState<string | null>((win.props.cardId as string) ?? null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; col: 'term' | 'prompt' } | null>(null);
   const pack = data?.pack;
   useEffect(() => {
@@ -79,8 +112,8 @@ export function CardEditor(): ReactElement {
     await repo.deleteCard(packId, card.id);
     setSel(null);
   };
-  const head = (col: Col, label: string) => (
-    <th onClick={() => setSort((s) => ({ col, dir: s.col === col ? (-s.dir as 1 | -1) : 1 }))}>
+  const head = (col: Col, label: string, title?: string) => (
+    <th title={title} onClick={() => setSort((s) => ({ col, dir: s.col === col ? (-s.dir as 1 | -1) : 1 }))}>
       {label}
       {sort.col === col ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
     </th>
@@ -90,6 +123,18 @@ export function CardEditor(): ReactElement {
       <div className="toolbar" role="toolbar" aria-label="Card Editor">
         <button className="btn btn--small" onClick={addCard}>
           Add card
+        </button>
+        <button
+          className="btn btn--small"
+          disabled={!checked.size && !card}
+          onClick={() => open('learn', { packId, cardIds: checked.size ? [...checked] : [card!.id], autostart: true })}
+          data-testid="study-these"
+          title="Practise these cards now (early practice never hurts your schedule)"
+        >
+          Study {checked.size ? `these ${checked.size}` : 'this'} now
+        </button>
+        <button className="btn btn--small" onClick={() => open('studio', { id: packId })}>
+          Edit in Pack Studio
         </button>
         <button className="btn btn--small" disabled={!card} onClick={delCard}>
           Delete card
@@ -109,12 +154,13 @@ export function CardEditor(): ReactElement {
           <table className="details">
             <thead>
               <tr>
+                <th aria-label="Select" />
                 {head('lesson', 'Lesson')}
                 {head('term', 'Term')}
                 {head('prompt', 'Prompt')}
                 {head('kind', 'Type')}
-                {head('box', 'Box')}
-                {head('due', 'Due')}
+                {head('box', 'Level', "New: not studied yet. Learning: seen, still settling. Mastered: you've recalled it over spaced days.")}
+                {head('due', 'Next review', DUE_TIP)}
               </tr>
             </thead>
             <tbody>
@@ -122,6 +168,19 @@ export function CardEditor(): ReactElement {
                 const st = data.states.get(c.id);
                 return (
                   <tr key={c.id} className={sel === c.id ? 'is-sel' : ''} onClick={() => setSel(c.id)} data-testid={`card-${stripMarkup(c.term)}`}>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${stripMarkup(c.term)}`}
+                        checked={checked.has(c.id)}
+                        onChange={(e) => {
+                          const next = new Set(checked);
+                          if (e.target.checked) next.add(c.id);
+                          else next.delete(c.id);
+                          setChecked(next);
+                        }}
+                      />
+                    </td>
                     <td>{lessonTitle.get(c.lesson)}</td>
                     {(['term', 'prompt'] as const).map((col) => (
                       <td key={col} onDoubleClick={() => setEditing({ id: c.id, col })} title="Double-click to edit">
@@ -139,8 +198,8 @@ export function CardEditor(): ReactElement {
                       </td>
                     ))}
                     <td>{c.kind}</td>
-                    <td>{st?.box ?? 0}</td>
-                    <td>{st?.box ? prettyDate(st.due, today) : 'new'}</td>
+                    <td title={LEVEL_TIP[mastery(st?.box ?? 0)]}>{LEVEL_NAME[mastery(st?.box ?? 0)]}</td>
+                    <td title={DUE_TIP}>{st?.box ? (st.due <= today ? 'Next review: today' : `Next review: ${prettyDate(st.due, today)}`) : 'New: not studied yet'}</td>
                   </tr>
                 );
               })}
@@ -148,6 +207,7 @@ export function CardEditor(): ReactElement {
           </table>
         </div>
         {card && <CardPanel key={card.id} packId={packId} card={card} edit={edit} highlights={cardHighlights(pack.data, card, edit)} />}
+        {card && <StylePreview card={card} hl={edit?.highlights?.length ? edit.highlights : defaultHighlights(card)} />}
       </div>
       <div className="statusbar">
         <span>

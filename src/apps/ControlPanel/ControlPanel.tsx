@@ -139,17 +139,25 @@ export function ControlPanel(): ReactElement {
             ))}
           </Select>
           <label>New cards per day:</label>
-          <Select value={String(s.newPerDay)} onChange={(v) => set('newPerDay', Number(v))} label="New cards per day">
-            {[10, 15, 20, 25, 30, 40, 50, 75, 100].map((n) => (
-              <option key={n}>{n}</option>
+          <Select value={String(s.newPerDay >= 9999 ? 9999 : s.newPerDay)} onChange={(v) => set('newPerDay', Number(v))} label="New cards per day">
+            {[10, 25, 50].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
             ))}
+            {![10, 25, 50, 9999].includes(s.newPerDay) && <option value={s.newPerDay}>{s.newPerDay}</option>}
+            <option value="9999">Unlimited</option>
           </Select>
           <label>After a right answer:</label>
-          <Select value={String(s.autoAdvanceMs)} onChange={(v) => set('autoAdvanceMs', Number(v))} label="Auto-advance delay">
-            <option value="400">Next question fast</option>
-            <option value="700">Next question (0.7 s)</option>
-            <option value="1200">Next question (1.2 s)</option>
-            <option value="2000">Next question slowly</option>
+          <Select value={String(s.autoAdvanceMs > 0 && s.autoAdvanceMs < 1100 ? 700 : s.autoAdvanceMs >= 1100 ? 1500 : 0)} onChange={(v) => set('autoAdvanceMs', Number(v))} label="Auto-advance after correct" testId="cp-autoadvance">
+            <option value="0">Off: I press Continue (recommended)</option>
+            <option value="700">Auto-advance after 0.7 s</option>
+            <option value="1500">Auto-advance after 1.5 s</option>
+          </Select>
+          <label>Card style:</label>
+          <Select value={s.cardStyle} onChange={(v) => set('cardStyle', v as Settings['cardStyle'])} label="Card style" testId="cp-cardstyle">
+            <option value="definition">Definition: fill the green words (Gizmo)</option>
+            <option value="term">Term: see the definition, give the term</option>
           </Select>
         </div>
         <div className="stack" style={{ marginTop: 6 }}>
@@ -162,7 +170,44 @@ export function ControlPanel(): ReactElement {
           <label className="check">
             <input type="checkbox" checked={s.hideOptions} onChange={(e) => set('hideOptions', e.target.checked)} /> Hide options initially
           </label>
+          <label className="check">
+            <input type="checkbox" checked={!!s.focus?.learn} onChange={(e) => set('focus', { ...(s.focus ?? {}), learn: e.target.checked })} data-testid="cp-focus" /> Focus mode in Learn
+            (hides the status strip and taskbar; F in Learn, Ctrl+. in any window)
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.boldHighlights} onChange={(e) => set('boldHighlights', e.target.checked)} /> Pack Studio: bold green words in the reviewer
+          </label>
         </div>
+      </fieldset>
+      <fieldset className="group">
+        <legend>Goals &amp; rest</legend>
+        <div className="formgrid">
+          <label>Daily XP goal:</label>
+          <Select value={String(s.goalXp)} onChange={(v) => set('goalXp', Number(v))} label="Daily XP goal">
+            {[50, 100, 150, 250, 400].map((n) => (
+              <option key={n} value={n}>
+                {n} XP
+              </option>
+            ))}
+          </Select>
+          <label htmlFor="cp-bed">Bedtime nudge after:</label>
+          <span className="row">
+            <input id="cp-bed" className="field" type="time" value={s.bedtime} onChange={(e) => set('bedtime', e.target.value)} />
+            <button className="btn btn--small" onClick={() => set('bedtime', '')}>
+              Off
+            </button>
+          </span>
+          <label htmlFor="cp-rem">Daily reminder at:</label>
+          <span className="row">
+            <input id="cp-rem" className="field" type="time" value={s.reminder} onChange={(e) => set('reminder', e.target.value)} />
+            <button className="btn btn--small" onClick={() => set('reminder', '')}>
+              Off
+            </button>
+          </span>
+        </div>
+        <p className="muted" style={{ marginBottom: 0 }}>
+          No other notifications, ever. The reminder shows while Study Hub is open (or installed) at that time.
+        </p>
       </fieldset>
       <fieldset className="group">
         <legend>Timer</legend>

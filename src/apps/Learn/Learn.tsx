@@ -83,6 +83,11 @@ export function Learn(): ReactElement {
   };
 
   useEffect(() => {
+    if (cfg && packs && win.props.speed && phase.kind === 'start') {
+      setPhase({ kind: 'speed' });
+      win.setProps({ speed: false });
+      return;
+    }
     if (cfg && packs && win.props.autostart && phase.kind === 'start') {
       void begin(cfg);
       win.setProps({ autostart: false });

@@ -20,7 +20,8 @@ interface Ctx {
 const RC = createContext<Ctx | null>(null);
 const useRC = () => useContext(RC)!;
 
-function Img({ id, width }: { id: string; width?: number }): ReactElement | null {
+/** Image widths are CSS px at 100%; in em they scale exactly with the reading zoom. */
+function Img({ id, width, onSize }: { id: string; width?: number; onSize?: (w: number) => void }): ReactElement | null {
   const { images, openImage } = useRC();
   const src = images[id];
   if (!src) return null;
@@ -30,9 +31,23 @@ function Img({ id, width }: { id: string; width?: number }): ReactElement | null
       src={src}
       alt=""
       loading="lazy"
-      style={width ? { width: Math.min(width, 700) } : undefined}
+      decoding="async"
+      style={width ? { width: `calc(${width} / 16 * 1em)` } : undefined}
+      onLoad={(e) => onSize?.(e.currentTarget.naturalWidth)}
       onClick={() => openImage(src)}
+      data-testid="rv-img"
     />
+  );
+}
+
+function SideFigs({ ids }: { ids: string[] }): ReactElement {
+  const [wide, setWide] = useState(false);
+  return (
+    <div className={`rv-side__figs${wide ? ' is-wide' : ''}`}>
+      {ids.map((id, i) => (
+        <Img key={i} id={id} onSize={(w) => w >= 300 && setWide(true)} />
+      ))}
+    </div>
   );
 }
 
@@ -42,7 +57,7 @@ function Blocks({ blocks, keyPrefix, anchor }: { blocks: Block[]; keyPrefix: str
       {blocks.map((b, i) => {
         const prev = blocks[i - 1];
         const count = prev?.type === 'h2' ? headingCount(prev.text) : null;
-        const v = <BlockView key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} />;
+        const v = b.exclude?.includes('recite') ? <NoCover key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} /> : <BlockView key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} />;
         return anchor ? (
           <div key={i} id={`blk-${anchor}-${i}`} className="rv-anchor">
             {v}
@@ -52,6 +67,16 @@ function Blocks({ blocks, keyPrefix, anchor }: { blocks: Block[]; keyPrefix: str
         );
       })}
     </>
+  );
+}
+
+/** A block left out of Recite in Pack Studio: shown normally, never covered. */
+function NoCover({ b, k, counted }: { b: Block; k: string; counted: number | null }): ReactElement {
+  const ctx = useRC();
+  return (
+    <RC.Provider value={{ ...ctx, cover: false }}>
+      <BlockView b={b} k={k} counted={counted} />
+    </RC.Provider>
   );
 }
 
@@ -85,11 +110,11 @@ function ListItem({ it }: { it: { text: string; level: number } }): ReactElement
   );
 }
 
-function DefRow({ item, k }: { item: { term: string; def: Block[] }; k: string }): ReactElement {
+function DefRow({ item, k }: { item: { term: string; def: Block[]; exclude?: string[] }; k: string }): ReactElement {
   const { cover, revealed, reveal, defRefs, marks, onMark } = useRC();
   const ref = defRefs.get(item);
   const key = ref?.key ?? k;
-  const open = !cover || revealed.has(key);
+  const open = !cover || revealed.has(key) || !!item.exclude?.includes('recite');
   const mark = marks[key];
   return (
     <div className="rv-def">
@@ -129,7 +154,8 @@ function DefRow({ item, k }: { item: { term: string; def: Block[] }; k: string }
 
 function TableView({ b, k }: { b: Extract<Block, { type: 'table' }>; k: string }): ReactElement {
   const { cover, revealed, reveal } = useRC();
-  const [coveredCols, setCovered] = useState<Set<number>>(new Set());
+  // columns chosen in Pack Studio start covered
+  const [coveredCols, setCovered] = useState<Set<number>>(new Set(b.cover ?? []));
   const ncols = Math.max(b.head.length, ...b.rows.map((r) => r.length), 0);
   const toggle = (c: number) => {
     if (!cover) return;
@@ -215,7 +241,7 @@ function BlockView({ b, k, counted }: { b: Block; k: string; counted: number | n
         </p>
       );
     case 'list':
-      if (cover && counted) return <CountedList items={b.items} k={k} count={counted} />;
+      if (cover && (counted || b.count)) return <CountedList items={b.items} k={k} count={counted ?? b.items.filter((i) => i.level === 0).length} />;
       return (
         <ul className="rv-list">
           {b.items.map((it, i) => (
@@ -234,18 +260,19 @@ function BlockView({ b, k, counted }: { b: Block; k: string; counted: number | n
     case 'table':
       return <TableView b={b} k={k} />;
     case 'image':
-      return <Img id={b.src} width={b.width} />;
+      return (
+        <figure className="rv-fig">
+          <Img id={b.src} width={b.width} />
+          {b.alt && <figcaption>{b.alt}</figcaption>}
+        </figure>
+      );
     case 'side':
       return (
         <div className="rv-side">
           <div>
             <Blocks blocks={b.text} keyPrefix={`${k}t`} />
           </div>
-          <div className="rv-side__figs">
-            {b.images.map((id, i) => (
-              <Img key={i} id={id} />
-            ))}
-          </div>
+          <SideFigs ids={b.images} />
         </div>
       );
     case 'row':
