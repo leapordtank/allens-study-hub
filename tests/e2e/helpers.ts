@@ -126,8 +126,10 @@ export async function playRound(page: Page, opts: { missFirstTyped?: boolean; ma
       await page.waitForTimeout(150);
       continue;
     }
-    const qtype = (await q.getAttribute('data-qtype')) ?? '';
-    const cardId = (await q.getAttribute('data-card')) ?? '';
+    // the question can disappear between the visibility check and the read (round just ended)
+    const qtype = (await q.getAttribute('data-qtype', { timeout: 1500 }).catch(() => null)) ?? '';
+    if (!qtype) continue;
+    const cardId = (await q.getAttribute('data-card', { timeout: 1500 }).catch(() => null)) ?? '';
     types.push(qtype);
     if (missedId && cardId === missedId && (await w.getByTestId('forgotten').isVisible())) seenAgainForgotten = true;
     const term = cardId ? termOf(cardId) : '';

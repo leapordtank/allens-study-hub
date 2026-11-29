@@ -42,6 +42,25 @@ Judgment calls made while building, where the spec left room or something had to
 - **Word export** (`docx` library) is loaded only when he exports, so the main bundle stays small.
 - **The timer chime** now plays before the quest/focus bookkeeping, so it isn't delayed on slow phones.
 
+## Final round: simple, Cover covers everything, definition only
+
+- **Zoom:** pictures, side-figure column and page width are all in `em`, so they follow the reading zoom (Ctrl + wheel and pinch too). Images are no longer lazy (they are data URLs) and reserve their space from the natural aspect ratio after first load. The page can still be narrower than 46 em on a small window; then the figure is capped by the page, and the e2e test logs it.
+- **Autosave** (Pack Studio and Quick Add) flushes on `pagehide`, `visibilitychange` and `beforeunload`.
+- **Definition only** is a per-pack `studyStyle` (pack JSON version 2). The global default is "Term + definition" for imported packs; Quick Add packs made only of term-less paragraphs get `defonly`. A card with no term links to its reviewer definition by text, never by an empty term.
+- **No green words visible** (`hideAllGreen`, default on): typing blanks every green word; multiple choice / true-false ask one blank and show the others as grey, non-interactive masks (`blank--mask`); flip, match, Explain, hints and Cover keep them hidden. A property test over every card in the samples checks box 0–5 and several rotations. Distractors never equal another green word of the same card.
+- **Auto-picked key words:** a card with no green words gets `autoPicks` (numbers, proper nouns, bold words, the longest word; max 3) and Learn says "Key words auto-picked. Edit?".
+- **Cover** is the one name everywhere. It hides *chips* that keep the width of the hidden word. Plain text of a covered paragraph loses inline italics/underline while chips are shown; text with nothing hidden keeps its markup. Level 3 covers every sentence (≥ 95 % of body words in the sample, tested). The side and level are remembered per pack in settings (`cover`).
+- **Got it / Missed** appear on every definition row, with or without a linked card (rows without a card are stored in `lessonStates.reciteMissed`).
+- **Quick Add** replaces Pack Studio as the everyday editor (desktop icon, Edit in a Document window). Pack Studio stays under Study → Pack Studio (advanced) for tables, pictures and full control. Quick Add shows tables, pictures and column layouts as "kept as it is". Pictures: adding a picture to a row is only in Pack Studio. Cards are made for definition rows (typed, pasted or edited here); loaded rows that had no card stay without one until they are touched. Deleting a definition row moves its card to the Recycle Bin. A hand-edited card keeps its own text.
+- **Paste rules:** `Term: def`, `Term - def`, `Term – def`, `Term — def`, `Term = def`, tab, "Si/Ang X ay …", a term line followed by a definition line, numbered lines, ARALIN/YUNIT/MODYUL/KABANATA/UNIT/LESSON or ALL CAPS lines as lessons, `Heading (N):` followed by items as a counted list. When nothing in the paste is a definition, every paragraph of 4+ words becomes a definition-only card (he can choose notes instead).
+- **Keep it simple** (default on) hides coins, shop, hearts, quests, ghost race, trophies, levels, the combo meter and pop-ups. Desktop icons: Today, My Library, Learn, Cover, Quick Add, Timer (six); with it off Import, Pack Studio and the Recycle Bin return. The Recycle Bin is always in the Study menu. This replaces the earlier "7 icons" rule.
+- **Study now** on Today starts a Smart round at once (due first, then new cards up to the daily limit); once the plan is done it starts "Weakest cards". The existing round already returns a missed card 3–5 questions later.
+- **Hearts:** one rule everywhere: 15 at most, +1 every 10 minutes, and a break after running out brings you back to at least 5. Unit-tested.
+- **Coverage** (Library → Properties → Coverage) counts body words reached by Learn (a linked card), Blurt (definitions, table rows, counted lists) and Cover (level 3), lists parts no quiz reaches, and makes termless cards for them (a cloze card for a counted list). Blurt still does not turn every plain paragraph into a fact; that would flood it. They count toward Cover and, after "Make cards from these", toward Learn.
+- **Images:** `caption` is the visible text, `alt` the hidden description. An old `alt` is shown as the caption.
+- **DOCX:** green words are written as bold, the title keeps its case (shown in capitals by the house style, not by changing the text), a "how many" list keeps its (N) heading, and re-importing a .docx or .json with the same name or id offers "Update existing pack (keep progress)". A TSV re-import goes back into the set of the same name; otherwise it starts a new set.
+- **CSS:** each selector is defined once (a unit test fails otherwise); about 40 unused exports were un-exported or deleted.
+
 ## Accessibility and colours
 
 - **Inactive title bar** starts at `#6E6E6E` instead of `#808080`, so its white text reaches 4.5:1.

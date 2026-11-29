@@ -2,7 +2,7 @@
 
 Give this whole file to an AI together with your class material (slides, notes, a reviewer). Ask it to reply with **one JSON file** named `<something>.reviewpack.json`. Then in Study Hub: **Study → Import files…**.
 
-There is **no separate setting for Cover mode, Blurt, Learn or the Today plan**. Every mode reads the same pack. What the modes can do depends on *which block types* the pack uses, so the "How each mode uses the pack" table below is the part that matters.
+There is **no separate setting for Cover, Blurt, Learn or the Today plan**. Every mode reads the same pack. What the modes can do depends on *which block types* the pack uses, so the "How each mode uses the pack" table below is the part that matters.
 
 ---
 
@@ -15,7 +15,8 @@ You are making a review pack for **Allen's Study Hub**, an offline study app. Ou
 ```json
 {
   "format": "reviewpack",
-  "version": 1,
+  "version": 2,
+  "studyStyle": "termdef",
   "id": "pklp-term-exam",
   "title": "PKLP Term Exam Reviewer",
   "subject": "Araling Panlipunan",
@@ -29,7 +30,8 @@ You are making a review pack for **Allen's Study Hub**, an offline study app. Ou
 | Field | Rules |
 |---|---|
 | `format` | Always `"reviewpack"`. |
-| `version` | Always `1`. |
+| `version` | `2` (Study Hub also still opens `1`). Version 2 allows a card with **no term** (definition only), `studyStyle`, and image `caption` + `alt`. **An older build of Study Hub refuses version 2** with "made by a newer make-reviewer": reload the app online to update. |
+| `studyStyle` | Optional. `"termdef"` (term + definition) or `"defonly"` (only definitions with their green words hidden, no term). Leave it out and the app uses his default. |
 | `id` | A short lowercase slug (`a-z`, `0-9`, `-`). **Keep it the same** whenever you remake the same reviewer, so the app updates the pack and keeps progress instead of creating a copy. |
 | `title`, `subject` | Plain text. |
 | `created` | ISO date-time. |
@@ -60,7 +62,7 @@ Inline text may use markup: `**bold**`, `__underline__`, `*italic*` (they can ne
 | Bullet list | `{ "type": "list", "items": [ { "text": "Arbitraryo", "level": 0 }, { "text": "walang tiyak na dahilan", "level": 1 } ] }` | `level` 0 = •, 1 = ◦ (indented). For numbered steps, write the number in the text: `"1. Pagtatatag"`. |
 | **Definition list** | `{ "type": "defs", "items": [ { "term": "Dayalekto", "def": [ { "type": "p", "text": "Barayti ng wika batay sa lugar." } ] } ] }` | **The most important block.** Use it for every term + definition pair. `def` is a list of blocks (usually one `p`). |
 | Table | `{ "type": "table", "firstCol": true, "head": [[{"type":"p","text":"Pinuno"}], [{"type":"p","text":"Ginampanan"}]], "rows": [ [[{"type":"p","text":"Andrés Bonifacio"}], [{"type":"p","text":"Supremo ng Katipunan"}]] ] }` | Each cell is a **list of blocks**. `head` is one header row (use `[]` for none). Put the "name" of each row in the first column and set `firstCol: true`. |
-| Image | `{ "type": "image", "src": "img1", "width": 300, "alt": "Mapa ng Cebu" }` | `src` is a key in `images`; `width` is in CSS pixels at 100% zoom (it grows with Zoom). `alt` (optional) is a short caption shown under the picture. |
+| Image | `{ "type": "image", "src": "img1", "width": 300, "caption": "Mapa ng Cebu", "alt": "Mapa ng gitnang Pilipinas na may Cebu na may marka" }` | `src` is a key in `images`; `width` is in CSS pixels at 100% zoom (it grows with Zoom). `caption` (optional) is the visible text under the picture. `alt` (optional) is a hidden description for screen readers. In version 1 packs, `alt` was the visible caption: the app still shows an old `alt` as the caption when there is no `caption`. |
 | Text beside a figure | `{ "type": "side", "text": [ {"type":"p","text":"..."} ], "images": ["img1"] }` | Text on the left, picture(s) on the right. |
 | Columns | `{ "type": "row", "cols": [ [ {"type":"p","text":"..."} ], [ {"type":"p","text":"..."} ] ] }` | Equal side-by-side columns without borders. |
 
@@ -82,7 +84,7 @@ Inline text may use markup: `**bold**`, `__underline__`, `*italic*` (they can ne
 |---|---|
 | `lesson` | The `id` of the lesson it belongs to. |
 | `kind` | `"D"` = definition card (prompt is the definition, copied verbatim). `"Q"` = question card (prompt is a question; use when there's no definition to copy). |
-| `term` | **The answer he types.** Keep it short: a term, a name, or a 1–5-word answer. Don't put the whole definition here. Parentheses are fine: `Tejeros Convention (1897)`. The app also accepts the part outside the parentheses, an acronym or year inside them, and either side of ` / ` or ` o `. |
+| `term` | **The answer he types** (in `"termdef"` packs). In a **definition-only** card (version 2) it may be `""` as long as the card has at least one `highlights` entry: the app then makes a display title from the first 5 words of the definition (used only in lists, never in a question). Otherwise: Keep it short: a term, a name, or a 1–5-word answer. Don't put the whole definition here. Parentheses are fine: `Tejeros Convention (1897)`. The app also accepts the part outside the parentheses, an acronym or year inside them, and either side of ` / ` or ` o `. |
 | `prompt` | What he sees. For `D`: the definition exactly as in the reviewer. For `Q`: a clear question ending with `?`. Don't put the answer word inside the prompt. |
 | `alts` | Optional extra accepted answers (other names, spellings, acronyms). |
 | `highlights` | **Recommended for D cards.** 1–3 key words or short phrases (1–4 words each) copied **exactly** from the `prompt` (or the term). These are the "green words" that Learn's Definition style blanks out, like Gizmo: `"highlights": ["lihim na samahan", "kalayaan"]`. Pick the words a teacher would underline: names, numbers, the core idea. Don't pick small words like "ang" or "the". |
@@ -96,7 +98,7 @@ Make **one D card for every `defs` item**, using the **same term** text and the 
 | Study Hub mode | What it reads | So make sure… |
 |---|---|---|
 | **Document window / reviewer** | All blocks, rendered in reviewer style | the blocks follow the source's order and headings |
-| **Recite / Cover mode** | `defs` blocks: the definition side is covered until tapped, then Got it / Missed. `table`s: he can cover any column. `list`s **right after an `h2` ending in a count like `(4)`**: items are revealed one at a time | every definition is a `defs` item; "how many" lists sit right under a counted `h2` |
+| **Cover** | Everything. Level 1: every **bold** phrase and every green word (`highlights`) hides behind a small tap-to-reveal chip, in paragraphs, notes, list items, side text, table cells and definitions. Level 2 adds auto-picked key words to sentences with no bold. Level 3 hides every sentence. Cover side: Terms (the term is covered, and blanked inside its own definition), Definitions, Key words or Both. `list`s right after an `h2` ending in a count like `(4)` reveal one item at a time. `table` columns in `cover` start covered. Headings, captions and picture text stay visible. | **to make something memorizable, bold it** (or give the card `highlights`); every definition is a `defs` item; "how many" lists sit right under a counted `h2` |
 | **Blurt** | Cues: `keyTerms` (or card terms). Facts checked: every `defs` item, every table row (first cell + the rest), and every card not already linked to a `defs` item | `keyTerms` filled in; tables have the "name" in the first column |
 | **Learn** (multiple choice, typing, true/false, match, flashcards) | `cards` only (text only, no images). Wrong options come from other cards' terms in the same lesson | short `term`s, verbatim `prompt`s, enough cards per lesson (4+) for good wrong options |
 | **Learn: ordering questions** | `list` blocks under a counted `h2`, or lists whose items start with `1.` `2.` …, with 3–7 items of ≤ 120 characters | ordered steps are a list in the right order |
@@ -107,9 +109,17 @@ Make **one D card for every `defs` item**, using the **same term** text and the 
 | **Today plan / scheduling** | Lessons and cards (progress is stored in the app, not the file) | lesson ids stay the same between versions |
 | **Search** | All text | — |
 
+### 5b. Definition-only packs (no terms)
+
+If the source is just paragraphs of definitions with no terms, make a **definition-only** pack: `"studyStyle": "defonly"`, every card has `"term": ""`, a verbatim `prompt`, and 1–3 `highlights` copied exactly from the prompt. Learn then shows the definition with its green words hidden as numbered blanks and never asks for a term. Cover hides the green words and bold phrases. Blurt checks the green words. Put each definition in a `defs` item with `"term": ""` as well, so Cover and Explain can find it.
+
+```json
+{ "lesson": "L1", "kind": "D", "term": "", "prompt": "Lihim na samahang itinatag noong 1892 upang makamit ang kalayaan mula sa Espanya.", "highlights": ["1892", "kalayaan", "Espanya"] }
+```
+
 ### 6. Checklist before you answer
 
-- [ ] Valid JSON with `"format": "reviewpack"` and `"version": 1`.
+- [ ] Valid JSON with `"format": "reviewpack"` and `"version": 2`.
 - [ ] Pack `id` is a stable slug; lesson ids are `L1`, `L2`, …
 - [ ] Every definition in the source is a `defs` item **and** has a matching `D` card (same term, same definition text).
 - [ ] Card `term`s are short answers; `prompt`s don't contain the answer.

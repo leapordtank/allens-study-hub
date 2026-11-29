@@ -25,19 +25,32 @@ test('definition-only pack: only the definition, green words hidden, one input p
   await w.getByTestId('learn-start').click();
   const q = w.getByTestId('question');
   let shots = 0;
+  const asked = new Map<string, number>();
   for (let i = 0; i < 4; i++) {
     await expect(q).toBeVisible();
     await expect(q).toHaveAttribute('data-style', 'definition');
     await expect(w.getByTestId('def-label')).toHaveCount(0); // no term line
     const passage = (await w.getByTestId('def-passage').innerText()).toLowerCase();
-    const card = defOnly.cards.find((c) => passage.includes(c.prompt.toLowerCase().slice(0, 12)));
+    // the card whose non-green words are (nearly) all in the passage
+    const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const have = new Set(words(passage));
+    const score = (c: (typeof defOnly.cards)[number]) => {
+      const green = new Set(c.highlights.flatMap(words));
+      const rest = words(c.prompt).filter((x) => !green.has(x));
+      return rest.filter((x) => have.has(x)).length / Math.max(1, rest.length);
+    };
+    const card = [...defOnly.cards].sort((x, y) => score(y) - score(x))[0];
     expect(card, 'the passage comes from a card').toBeTruthy();
     // every green word is hidden before answering (hideAllGreen is on by default)
     for (const h of card!.highlights) expect(passage, `green word "${h}" visible`).not.toContain(h.toLowerCase());
     const inputs = await w.getByTestId('answer').count();
     expect(inputs).toBe(card!.highlights.length);
     if (!shots++) await page.screenshot({ path: `test-results/screens/${test.info().project.name}-18-learn-definition-only.png` });
-    for (const [k, h] of card!.highlights.entries()) await w.getByTestId('answer').nth(k).fill(h);
+    // blanks rotate each time a card is asked again in the round (start = times seen)
+    const hl = card!.highlights;
+    const rot = asked.get(card!.prompt) ?? 0;
+    asked.set(card!.prompt, rot + 1);
+    for (let k = 0; k < hl.length; k++) await w.getByTestId('answer').nth(k).fill(hl[(rot + k) % hl.length]);
     await w.getByRole('button', { name: 'Check' }).click();
     await expect(w.getByTestId('feedback-right')).toBeVisible();
     await w.getByTestId('continue').click();
@@ -89,8 +102,10 @@ test('Cover: chips at three levels, side, counters, reveal / re-cover, and it is
   const pct = async () => Number(((await doc.getByTestId('cover-pct').innerText()).match(/(\d+)\s*%/) ?? [])[1]);
   const l1 = await pct();
   await doc.getByTestId('cover-level').selectOption('2');
+  await expect(doc.getByTestId('recite-counts')).toContainText('Level 2');
   const l2 = await pct();
   await doc.getByTestId('cover-level').selectOption('3');
+  await expect(doc.getByTestId('recite-counts')).toContainText('Level 3');
   const l3 = await pct();
   expect(l2).toBeGreaterThanOrEqual(l1);
   expect(l3).toBeGreaterThanOrEqual(95);
@@ -170,12 +185,14 @@ test('Keep it simple: six desktop icons, no shop / trophies / hearts; turning it
   await page.getByRole('button', { name: 'Study', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'Study menu' }).getByRole('menuitem', { name: 'Shop' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('tray-hearts')).toBeVisible();
+  // the tray hides the heart count on narrow phones; the Shop item above is the check there
+  if (!isPhone(page)) await expect(page.getByTestId('tray-hearts')).toBeVisible();
 });
 
 test('Today: one big Study now button starts a round at once', async ({ page }) => {
   await boot(page);
   await importFiles(page, [MINI]);
+  await page.getByTestId('task-today').click();
   await win(page, 'today').getByTestId('study-now').click();
   await expect(win(page, 'learn').getByTestId('question')).toBeVisible();
 });

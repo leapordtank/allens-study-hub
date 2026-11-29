@@ -4,6 +4,7 @@ import type { Block, Card, CoverSide, Lesson, ReviewPack } from '../../types';
 import { Markup } from './Markup';
 import { segmentText, defTextOpts, type CoverLevel, type TextOpts } from '../../core/cover';
 import { stripMarkup } from '../../core/markup';
+import { highlightSegments } from '../../core/highlights';
 import { headingCount, lessonDefs, type DefItemRef } from '../../core/blocks';
 import { open } from '../../os/wm';
 
@@ -26,6 +27,8 @@ interface Ctx {
   greensOf: (c: Card) => string[];
   /** inside a definition: how its text is covered (undefined = the page default; null = shown as it is) */
   defOpts?: TextOpts | null;
+  /** green words of the card of the definition being shown: always drawn in green */
+  defGreens?: string[];
 }
 const RC = createContext<Ctx | null>(null);
 const useRC = () => useContext(RC)!;
@@ -84,9 +87,19 @@ function Chip({ k, text }: { k: string; text: string }): ReactElement {
 function CoverText({ text, k, o }: { text: string; k: string; o?: TextOpts | null }): ReactElement {
   const ctx = useRC();
   const opts = o !== undefined ? o : ctx.defOpts !== undefined ? ctx.defOpts : { level: ctx.level as CoverLevel };
-  if (!ctx.cover || !opts) return <Markup text={text} />;
+  const greens = ctx.defGreens ?? [];
+  // green words are always visible as green (outside Cover, and in the parts of a definition that are not covered)
+  const plainGreen = () =>
+    greens.length && !/\*|__/.test(text) ? (
+      <>
+        {highlightSegments(stripMarkup(text), greens).map((x, i) => (x.hl ? <mark key={i} className="hl">{x.text}</mark> : <span key={i}>{x.text}</span>))}
+      </>
+    ) : (
+      <Markup text={text} />
+    );
+  if (!ctx.cover || !opts) return plainGreen();
   const segs = segmentText(text, opts);
-  if (!segs.some((x) => x.hide)) return <Markup text={text} />;
+  if (!segs.some((x) => x.hide)) return plainGreen();
   return (
     <>
       {segs.map((x, i) => (x.hide ? <Chip key={i} k={`${k}~${i}`} text={x.text} /> : <span key={i}>{x.text}</span>))}
@@ -194,7 +207,7 @@ function DefRow({ item, k }: { item: { term: string; def: Block[]; exclude?: str
           </button>
         ) : (
           <>
-            <RC.Provider value={{ ...ctx, defOpts: opts }}>
+            <RC.Provider value={{ ...ctx, defOpts: opts, defGreens: card ? ctx.greensOf(card) : [] }}>
               <Blocks blocks={item.def} keyPrefix={`${key}d`} />
             </RC.Provider>
             {cover && ref && !off && (

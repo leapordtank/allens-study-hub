@@ -709,8 +709,8 @@ mark.find.is-current {
 .chip.is-open {
   display: inline;
   border-bottom-style: solid;
-  background: transparent;
-  color: inherit;
+  background: var(--green-hl);
+  color: var(--green-hl-text);
 }
 .chip:focus-visible,
 .chip.is-open:focus-visible {

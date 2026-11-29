@@ -25,7 +25,7 @@ Open the link in **Chrome** or **Edge** → click the small **install** icon at 
 
 1. Open Study Hub. **Today** opens by itself.
 2. Start the **Timer** (taskbar tray, bottom right).
-3. Do the plan from top to bottom: Blurt → Learn → First pass → Recite. Each item gets a ✓ when it's done.
+3. Do the plan from top to bottom: Blurt → Learn → First pass → Cover. Each item gets a ✓ when it's done.
 
 The night before an exam: do the full pass, **sleep**, then a short top-up in the morning. No all-nighter.
 
@@ -62,12 +62,30 @@ Open **My Library**. Double-click (or tap) to open things. Right-click (or long-
 - **Achievements** and your **ghost race** (this week vs. last week) are in **Study → Trophies**.
 - After 11 pm a small banner suggests sleeping. Change or switch it off in Control Panel. Nothing ever takes away your progress.
 
-## Make your own pack (Pack Studio)
+## Studying with Quick Add (the fast way)
+
+1. **Study → Quick Add**. Name it, then paste your notes (from Google Docs, Word or plain text). Lines like `Katipunan: lihim na samahan…`, `Tanaga – maikling tula…` or even whole paragraphs with no terms all work.
+2. Study Hub tells you what it understood ("6 definitions, 1 list of 3, 2 lessons") and shows the lines it didn't. Press **Make my reviewer**.
+3. **Select the key words** with the mouse (or press and hold on a phone) and press **Hide this (green)**, or press **H**. Tap a green word to remove it. **Auto-pick key words** does all of them at once.
+4. Look at **How it looks in Learn / Cover** on the right.
+5. Press **Study now**.
+
+**Definition only** (the setting in the top bar) means Learn shows just the definition with the green words hidden. You never type a term. **Term + definition** keeps terms.
+
+## Cover
+
+Open a document and press **Cover**. Key words hide behind small chips; tap to reveal, tap again to cover. **Cover:** Terms / Definitions / Key words / Both. **Level:** 1 key words, 2 key words + auto, 3 everything. **Reveal all**, **Re-cover all** and **Next uncovered** are in the bar. Space or Enter reveals the next one.
+
+## Keep it simple
+
+On by default: no coins, shop, hearts, quests, ghost race, trophies or levels. You keep your streak, the daily goal ring, Today, Learn, Cover, Blurt, Timer and your Library. Turn it off in **Control Panel** to get everything back.
+
+## Make your own pack in detail (Pack Studio, advanced)
 
 - **Study → New pack…**: start blank, paste notes from Word / Google Docs, or pick a `.docx`.
 - **Pack Studio** (desktop icon, or **Edit** in a Document window): click any block to edit it. **+ Block** adds headings, paragraphs, lists, definitions, tables and pictures.
 - **Green words:** select 1–4 words inside a definition and press **Marker**. Those are the words Learn blanks out.
-- **Learn / Blurt / Recite boxes** on each block choose where it's used. Untick Blurt for things you don't need to write out, for example.
+- **Learn / Blurt / Cover boxes** on each block choose where it's used. Untick Blurt for things you don't need to write out, for example.
 - **Cards** tab → **Make cards from this lesson** makes one card per definition. **Checks** lists things to fix.
 - It saves by itself ("Saved ✓"). **Ctrl+Z / Ctrl+Y** undo and redo. Your progress stays when you edit a card.
 - **Export ▾**: `.reviewpack.json` (to back up or share), Word `.docx` (to print) or Quizlet `.tsv`.
@@ -90,7 +108,7 @@ The newer progress always wins, so nothing gets lost. Import the pack itself on 
 - **Today:** your plan for the day.
 - **Learn:** quiz rounds that bring back what you're about to forget.
 - **Blurt:** write everything you remember, then see what you missed.
-- **Recite:** your reviewer with the answers covered.
+- **Cover:** your reviewer with the key words covered (chips).
 - **Document window:** your reviewer, with Find, Zoom (pictures grow with it), Edit and "Study this".
 - **Pack Studio:** edit a reviewer or make a new one, then export it.
 - **Trophies:** level, daily goal, quests, achievements, ghost race.

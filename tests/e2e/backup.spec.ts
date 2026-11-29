@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { MINI, boot, importFiles, isPhone, newFolder, noShare, openDesktop, pack, playRound, studyMenu, win } from './helpers';
+import { MINI, boot, fullMode, importFiles, isPhone, newFolder, noShare, openDesktop, pack, playRound, studyMenu, win } from './helpers';
 
 test('9–10. backup → clear site data → import restores everything; then works offline', async ({ browser }, info) => {
   const ctx = await browser.newContext({ ...info.project.use, acceptDownloads: true });
@@ -50,6 +50,7 @@ test('9–10. backup → clear site data → import restores everything; then wo
   if (isPhone(p2)) await lib.getByTestId('item-Filipino').click();
   else await lib.getByTestId('item-Filipino').dblclick();
   await expect(lib.getByTestId(`item-${pack.title}`)).toContainText(/[1-9]d*%/);
+  await fullMode(p2); // the Shop is hidden by Keep it simple
   await studyMenu(p2, 'Shop');
   await expect(win(p2, 'shop')).toContainText(`XP: ${xp}`);
   await studyMenu(p2, 'Timer');

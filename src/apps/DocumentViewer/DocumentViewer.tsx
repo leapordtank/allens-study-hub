@@ -322,7 +322,7 @@ export function DocumentViewer(): ReactElement {
           </span>
         </div>
       )}
-      <div className="page-scroll" ref={scroller}>
+      <div className="page-scroll" ref={scroller} tabIndex={-1} style={{ outline: 'none' }}>
         <div className="page-inner" style={{ fontSize: `calc(var(--read-size) * ${zoom / 100})` }}>
           <Reviewer
             key={`${round}-${pref.side}-${pref.level}`}
