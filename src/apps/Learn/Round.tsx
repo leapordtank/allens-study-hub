@@ -1015,6 +1015,7 @@ function DefQuestionView({
 
 /** Passage text with "[n] ____" rendered as blank badges; `fill` puts the answers back in green. */
 function Passage({ text, fill, blanks }: { text: string; fill?: Blank[]; blanks?: Blank[] }): ReactElement {
+  const peek = useSettings().peekLetters;
   const parts = text.split(/(\[\d+\] ____|____)/);
   return (
     <>
@@ -1034,6 +1035,7 @@ function Passage({ text, fill, blanks }: { text: string; fill?: Blank[]; blanks?
           ) : (
             <span key={i} className="blank" aria-label={`blank ${n}`}>
               <span className="blank-badge">{n}</span>
+              {peek && blanks?.find((x) => x.n === n) && <span className="blank-peek">{[...(blanks.find((x) => x.n === n)!.answer.trim())][0]}</span>}
             </span>
           );
         }

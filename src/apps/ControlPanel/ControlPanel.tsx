@@ -174,6 +174,9 @@ export function ControlPanel(): ReactElement {
         </div>
         <div className="stack" style={{ marginTop: 6 }}>
           <label className="check">
+            <input type="checkbox" checked={s.peekLetters} onChange={(e) => set('peekLetters', e.target.checked)} data-testid="cp-peek" /> Show the first letter of each hidden word (off = hide them completely)
+          </label>
+          <label className="check">
             <input type="checkbox" checked={s.hideAllGreen} onChange={(e) => set('hideAllGreen', e.target.checked)} data-testid="cp-hideall" /> Always hide every green word (nothing stays visible)
           </label>
           <label className="check">

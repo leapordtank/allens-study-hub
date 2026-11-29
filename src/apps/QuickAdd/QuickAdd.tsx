@@ -392,7 +392,11 @@ export function QuickAdd(): ReactElement {
             <div className="defcard" data-testid="preview-learn">
               {p ? (
                 <>
-                  {p.label && <div className="defcard__label">{p.label}</div>}
+                  {p.label && (
+                    <div className="defcard__label">
+                      <Blank text={p.label} />
+                    </div>
+                  )}
                   <p className="prompt">
                     <Blank text={p.text} />
                   </p>

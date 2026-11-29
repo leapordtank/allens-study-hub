@@ -204,6 +204,8 @@ export interface Settings {
   boldHighlights: boolean;
   /** never leave a green word visible in a question (Gizmo sometimes does) */
   hideAllGreen: boolean;
+  /** Learn: show the first letter of every hidden green word (off = hide them completely) */
+  peekLetters: boolean;
   /** global default for packs without their own setting */
   studyStyle: StudyStyle;
   /** "Keep it simple": hides coins, shop, hearts, quests, ghost race, trophies, levels */
@@ -241,6 +243,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminder: '',
   boldHighlights: true,
   hideAllGreen: true,
+  peekLetters: false,
   studyStyle: 'termdef',
   simple: true,
   cover: {},

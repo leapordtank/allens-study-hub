@@ -850,3 +850,8 @@ mark.find.is-current {
   font-size: 1.05em;
   justify-content: center;
 }
+
+.blank-peek {
+  font-weight: 700;
+  padding: 0 0.1em;
+}
