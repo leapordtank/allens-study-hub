@@ -209,3 +209,16 @@ test('Coverage: Properties shows what each mode reaches and can make cards', asy
   await expect(pr.getByTestId('coverage-line')).toContainText('Learn reaches');
   await expect(pr.getByTestId('coverage-line')).toContainText('Cover');
 });
+
+test('Study menu: opens from the button and from the Windows / Meta key, and shows the version', async ({ page }) => {
+  test.skip(isPhone(page), 'keyboard shortcut is for laptops');
+  await boot(page);
+  const menu = page.getByRole('menu', { name: 'Study menu' });
+  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText(/Study Hub v\d+\.\d+\.\d+/);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await page.keyboard.press('Meta');
+  await expect(menu).toBeVisible();
+});

@@ -257,7 +257,7 @@ export function ControlPanel(): ReactElement {
       <fieldset className="group">
         <legend>About</legend>
         <p style={{ marginTop: 0 }}>
-          <strong>Allen&apos;s Study Hub</strong>, my self-specified study launcher. Works offline. No accounts, no AI, no tracking.
+          <strong>Allen&apos;s Study Hub</strong> v{__APP_VERSION__} ({__APP_BUILT__}), my self-specified study launcher. Works offline. No accounts, no AI, no tracking.
         </p>
         <details>
           <summary style={{ cursor: 'pointer', minHeight: 24 }}>Why it works</summary>

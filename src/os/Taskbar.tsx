@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { closeAll, open, taskClick, titleOf, useWm } from './wm';
 import { APPS } from './appMeta';
 import { Icon } from './icons';
@@ -32,19 +32,49 @@ export function studyMenuItems(simple = false): MenuItem[] {
     { label: 'Help', icon: 'help', onClick: () => open('help') },
     { sep: true },
     { label: 'Close all windows', onClick: () => closeAll() },
+    { sep: true },
+    { label: `Study Hub v${__APP_VERSION__} (${__APP_BUILT__})`, disabled: true, onClick: () => undefined },
   ];
 }
 
 function StudyButton(): ReactElement {
   const simple = useSettings().simple;
+  const ref = useRef<HTMLButtonElement>(null);
+  const simpleRef = useRef(simple);
+  simpleRef.current = simple;
+  const show = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) openMenu(r.left, r.top, studyMenuItems(simpleRef.current), 'Study menu', true, 'Study Hub');
+  };
+  // the Windows / Command key on its own (or Ctrl+Esc) opens the Study menu, like a start menu
+  useEffect(() => {
+    let alone = false;
+    const down = (e: KeyboardEvent) => {
+      alone = e.key === 'Meta' && !e.repeat;
+      if (e.ctrlKey && e.key === 'Escape') {
+        e.preventDefault();
+        show();
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === 'Meta' && alone) {
+        alone = false;
+        show();
+      }
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
   return (
     <button
+      ref={ref}
       className="btn startbtn"
       aria-haspopup="menu"
-      onClick={(e) => {
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        openMenu(r.left, r.top, studyMenuItems(simple), 'Study menu', true, 'Study Hub');
-      }}
+      onClick={show}
     >
       <Icon name="study" /> Study
     </button>
