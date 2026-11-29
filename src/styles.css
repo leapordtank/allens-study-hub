@@ -1681,3 +1681,44 @@ details.about summary {
   outline-offset: 4px;
   border-radius: 4px;
 }
+
+/* Luckiest Guy is a caps face: use it in caps; long names switch to the label font */
+[data-theme^='toon'] .pagetitle,
+[data-theme^='toon'] .sectiontitle {
+  text-transform: uppercase;
+}
+.pagetitle--long,
+[data-theme^='toon'] .pagetitle--long {
+  font-family: var(--font-label);
+  text-transform: none;
+  font-size: 1.55rem;
+  line-height: 1.15;
+}
+[data-theme='arcana'] .pagetitle--long {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: 1.35rem;
+}
+[data-theme^='toon'] .planpack__title,
+[data-theme^='toon'] .packrow__title {
+  font-family: var(--font-label);
+  font-size: 1.4rem;
+}
+.trio {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.trio .btn {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+[data-theme='arcana'] .planitem__icon {
+  color: var(--gold);
+}
+@media (max-width: 520px) {
+  .pagetitle--long,
+  [data-theme^='toon'] .pagetitle--long {
+    font-size: 1.3rem;
+  }
+}

@@ -44,7 +44,7 @@ export function Today(): ReactElement {
           {now.getDate()}
         </div>
         <div className="grow">
-          <div className="dayname">{now.toLocaleDateString('en-US', { weekday: 'long', month: 'long' })}</div>
+          <div className="dayname">{now.toLocaleDateString('en-US', { weekday: 'long' })}, {now.toLocaleDateString('en-US', { month: 'long' })}</div>
           <h1 className="pagetitle">Today</h1>
         </div>
         {st > 0 && (

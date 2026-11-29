@@ -84,7 +84,7 @@ export function PackView({ id, query }: { id: string; query: URLSearchParams }):
             ))}
           </select>
         </label>
-        <div className="row">
+        <div className="trio">
           <a className="btn btn--primary" href={href('learn', pack.id, cur)}>
             <LearnIcon /> Learn
           </a>

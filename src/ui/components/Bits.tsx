@@ -105,7 +105,7 @@ export function PageHead({ title, back, sub, children }: { title: ReactNode; bac
         </a>
       )}
       <div className="grow">
-        <h1 className="pagetitle">{title}</h1>
+        <h1 className={`pagetitle${typeof title === 'string' && title.length > 24 ? ' pagetitle--long' : ''}`}>{title}</h1>
         {sub && <p className="subtitle">{sub}</p>}
       </div>
       {children}
