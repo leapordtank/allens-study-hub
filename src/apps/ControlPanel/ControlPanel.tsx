@@ -6,6 +6,7 @@ import type { Settings } from '../../types';
 import { Select } from '../shared/Bits';
 import { open } from '../../os/wm';
 import { toast } from '../../os/Dialog';
+import { checkForUpdate } from '../../os/updates';
 
 export const WHY: { t: string; d: string; s: string }[] = [
   { t: 'Recall beats rereading', d: 'Every mode makes you produce the answer before you see it.', s: 'Roediger & Karpicke 2006; Dunlosky et al. 2013; Rowland 2014' },
@@ -265,6 +266,18 @@ export function ControlPanel(): ReactElement {
         <legend>About</legend>
         <p style={{ marginTop: 0 }}>
           <strong>Allen&apos;s Study Hub</strong> v{__APP_VERSION__} ({__APP_BUILT__}), my self-specified study launcher. Works offline. No accounts, no AI, no tracking.
+        </p>
+        <p>
+          <button
+            className="btn btn--small"
+            data-testid="check-update"
+            onClick={async () => {
+              const r = await checkForUpdate();
+              toast(r === 'reloading' ? 'New version found. Reloading…' : r === 'offline' ? 'You are offline.' : 'You already have the latest version.');
+            }}
+          >
+            Check for updates
+          </button>
         </p>
         <details>
           <summary style={{ cursor: 'pointer', minHeight: 24 }}>Why it works</summary>
