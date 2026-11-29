@@ -22,3 +22,6 @@ export function packStyle(pack: Pick<ReviewPack, 'studyStyle'> | undefined | nul
 
 /** A card is studied "definition only" when the pack says so or it has no term. */
 export const defOnly = (c: Pick<Card, 'term'>, style: StudyStyle): boolean => style === 'defonly' || isTermless(c);
+
+/** "Both": a card with a term alternates, term + definition one time and definition only the next (by how often it was asked). */
+export const styleFor = (style: StudyStyle, timesAsked: number): StudyStyle => (style === 'both' ? (timesAsked % 2 === 0 ? 'termdef' : 'defonly') : style);

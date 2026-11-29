@@ -449,7 +449,7 @@ export interface QProblem {
   message: string;
 }
 
-export function validateRows(rows: QRow[], style: 'defonly' | 'termdef'): QProblem[] {
+export function validateRows(rows: QRow[], style: 'defonly' | 'termdef' | 'both'): QProblem[] {
   const out: QProblem[] = [];
   const titles = new Map<string, number>();
   for (const r of rows) {
@@ -457,7 +457,7 @@ export function validateRows(rows: QRow[], style: 'defonly' | 'termdef'): QProbl
     const opens = (plain.match(/[([{]/g) ?? []).length;
     const closes = (plain.match(/[)\]}]/g) ?? []).length;
     if (opens !== closes) out.push({ rowId: r.id, message: `A bracket is not closed: "${plain.slice(0, 40)}…"` });
-    if (r.kind === 'def' && style === 'termdef' && !stripMarkup(r.term).trim()) out.push({ rowId: r.id, message: `Add a term for: "${plain.slice(0, 40)}…" (or switch to Definition only).` });
+    if (r.kind === 'def' && style !== 'defonly' && !stripMarkup(r.term).trim()) out.push({ rowId: r.id, message: `Add a term for: "${plain.slice(0, 40)}…" (or switch to Definition only).` });
     if (r.kind === 'def' && !stripMarkup(r.term).trim() && !(r.highlights ?? []).length && !r.def) out.push({ rowId: r.id, message: `No green words yet: "${plain.slice(0, 40)}…" (they will be auto-picked).` });
     if ((r.kind === 'def' || r.kind === 'p') && nWords(plain) > 150) out.push({ rowId: r.id, message: 'This is over 150 words. Split this?' });
     if (r.kind === 'lesson') {
@@ -471,7 +471,7 @@ export function validateRows(rows: QRow[], style: 'defonly' | 'termdef'): QProbl
 }
 
 /** A new pack from rows (Quick Add "Create"). */
-export function newPackFromRows(title: string, rows: QRow[], style: 'defonly' | 'termdef'): ReviewPack {
+export function newPackFromRows(title: string, rows: QRow[], style: 'defonly' | 'termdef' | 'both'): ReviewPack {
   const base: ReviewPack = {
     format: 'reviewpack',
     version: 2,

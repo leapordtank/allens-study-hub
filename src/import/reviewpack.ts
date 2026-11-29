@@ -128,7 +128,7 @@ export function validateReviewPack(v: unknown): PackResult {
   const pack: ReviewPack = {
     format: 'reviewpack',
     version: v.version === 2 ? 2 : 1,
-    ...(v.studyStyle === 'defonly' || v.studyStyle === 'termdef' ? { studyStyle: v.studyStyle } : {}),
+    ...(v.studyStyle === 'defonly' || v.studyStyle === 'termdef' || v.studyStyle === 'both' ? { studyStyle: v.studyStyle } : {}),
     id: str(v.id) || slugify(title),
     title,
     subject: str(v.subject),

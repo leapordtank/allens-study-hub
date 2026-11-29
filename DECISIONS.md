@@ -61,6 +61,8 @@ Judgment calls made while building, where the spec left room or something had to
 - **DOCX:** green words are written as bold, the title keeps its case (shown in capitals by the house style, not by changing the text), a "how many" list keeps its (N) heading, and re-importing a .docx or .json with the same name or id offers "Update existing pack (keep progress)". A TSV re-import goes back into the set of the same name; otherwise it starts a new set.
 - **CSS:** each selector is defined once (a unit test fails otherwise); about 40 unused exports were un-exported or deleted.
 
+- **Study style "both":** a card with a term alternates term + definition and definition only, by how many times it has been asked (even = with term). Cards without a term stay definition only. Blurt treats "both" as term + definition. The pack format stays version 2; `studyStyle` just accepts one more value, "both".
+
 ## Accessibility and colours
 
 - **Inactive title bar** starts at `#6E6E6E` instead of `#808080`, so its white text reaches 4.5:1.

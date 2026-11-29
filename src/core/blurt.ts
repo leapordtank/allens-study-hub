@@ -36,7 +36,7 @@ export function buildFacts(lesson: Lesson, allCards: Card[], opts: FactOpts = {}
     return own.length ? own : autoPicks(c).slice(0, 3);
   };
   const mk = (id: string, term: string, def: string, card: Card | undefined, source: Fact['source']): Fact =>
-    card && defOnly(card, style)
+    card && defOnly(card, style === 'both' ? 'termdef' : style)
       ? { id, term: displayTitle(card), def: stripMarkup(card.prompt), cardIds: [card.id], source, green: greenOf(card) }
       : { id, term, def, cardIds: card ? [card.id] : [], source };
   const facts: Fact[] = [];

@@ -47,7 +47,7 @@ import {
   type DefQuestion,
 } from '../../core/defcards';
 import { addXp, comboMult, pastBedtime } from '../../core/gamify';
-import { defOnly, packStyle } from '../../core/cardinfo';
+import { defOnly, packStyle, styleFor } from '../../core/cardinfo';
 import { isDue } from '../../core/scheduler';
 import { lessonDefs } from '../../core/blocks';
 import { accepted, gradeLong, gradeShort } from '../../core/grade';
@@ -282,7 +282,7 @@ export function RoundRunner({
       let qtype = pickType(r, rc, dirAnswer);
 
       // Definition (Gizmo) style: the card as one passage with its green words blanked
-      const onlyDef = defOnly(card, style);
+      const onlyDef = defOnly(card, styleFor(style, (st0?.seen ?? 0) + rc.tries));
       const info = (cfg.cardStyle === 'definition' || onlyDef) && (rc.dir === 'term' || onlyDef) ? hlInfo(card) : { hl: [] as string[], auto: false };
       const hl = info.hl;
       if (hl.length && qtype !== 'order') {

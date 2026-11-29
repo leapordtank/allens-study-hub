@@ -31,7 +31,7 @@ You are making a review pack for **Allen's Study Hub**, an offline study app. Ou
 |---|---|
 | `format` | Always `"reviewpack"`. |
 | `version` | `2` (Study Hub also still opens `1`). Version 2 allows a card with **no term** (definition only), `studyStyle`, and image `caption` + `alt`. **An older build of Study Hub refuses version 2** with "made by a newer make-reviewer": reload the app online to update. |
-| `studyStyle` | Optional. `"termdef"` (term + definition) or `"defonly"` (only definitions with their green words hidden, no term). Leave it out and the app uses his default. |
+| `studyStyle` | Optional. `"termdef"` (term + definition), `"defonly"` (only definitions with their green words hidden, no term) or `"both"` (a card with a term alternates between the two; a card without a term is always definition only). Leave it out and the app uses his default. An older build ignores an unknown value. |
 | `id` | A short lowercase slug (`a-z`, `0-9`, `-`). **Keep it the same** whenever you remake the same reviewer, so the app updates the pack and keeps progress instead of creating a copy. |
 | `title`, `subject` | Plain text. |
 | `created` | ISO date-time. |

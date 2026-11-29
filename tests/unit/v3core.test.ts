@@ -160,3 +160,18 @@ describe('hearts: one rule everywhere', () => {
     expect(breakRefill({ ...r, hearts: 9 }, 1).hearts).toBe(9);
   });
 });
+
+describe('study style "both"', () => {
+  it('a card with a term alternates; a card without one is always definition only', async () => {
+    const { styleFor, defOnly } = await import('../../src/core/cardinfo');
+    expect([0, 1, 2, 3].map((n) => defOnly({ term: 'Katipunan' }, styleFor('both', n)))).toEqual([false, true, false, true]);
+    expect([0, 1, 2].map((n) => defOnly({ term: '' }, styleFor('both', n)))).toEqual([true, true, true]);
+    expect(defOnly({ term: 'x' }, styleFor('termdef', 5))).toBe(false);
+  });
+  it('the importer keeps studyStyle "both"', async () => {
+    const { validateReviewPack } = await import('../../src/import/reviewpack');
+    const mini = (await import('node:fs')).readFileSync('tests/fixtures/mini.reviewpack.json', 'utf8');
+    const r = validateReviewPack({ ...JSON.parse(mini), version: 2, studyStyle: 'both' });
+    expect(r.ok && r.pack.studyStyle).toBe('both');
+  });
+});

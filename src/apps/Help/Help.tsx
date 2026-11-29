@@ -24,7 +24,7 @@ const SR: string[] = [
 
 const SETTINGS: [string, string][] = [
   ['Keep it simple', 'Control Panel → Keep it simple. Hides coins, shop, hearts, quests, ghost race, trophies and levels. Turn it off to bring them all back; your progress is kept.'],
-  ['Study style', 'Definition only (no term) or Term + definition. Default for new packs is in Control Panel → Learn; each pack can have its own in Library → Properties.'],
+  ['Study style', 'Definition only (no term), Term + definition, or Both (a card with a term alternates between the two each time it is asked). Default for new packs is in Control Panel → Learn; each pack can have its own in Library → Properties.'],
   ['Card style', 'Definition (green words hidden in the whole definition) or Term (see the definition, give the term).'],
   ['Always hide every green word', 'On: no green word is ever visible in a question. Off: more blanks appear step by step as a card gets stronger.'],
   ['Cover side and level', 'In the Cover bar above the page. Remembered for each pack. Terms is the default for packs with terms; Key words for definition-only packs.'],

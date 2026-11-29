@@ -165,6 +165,7 @@ export function ControlPanel(): ReactElement {
           <Select value={s.studyStyle} onChange={(v) => set('studyStyle', v as Settings['studyStyle'])} label="Study style" testId="cp-studystyle">
             <option value="termdef">Term + definition (for packs with terms)</option>
             <option value="defonly">Definition only (no term)</option>
+            <option value="both">Both: alternate term + definition and definition only</option>
           </Select>
           <label>Card style:</label>
           <Select value={s.cardStyle} onChange={(v) => set('cardStyle', v as Settings['cardStyle'])} label="Card style" testId="cp-cardstyle">

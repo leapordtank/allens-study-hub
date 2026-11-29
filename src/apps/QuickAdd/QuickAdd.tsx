@@ -383,7 +383,7 @@ export function QuickAdd(): ReactElement {
       {(() => {
         const hl = selRow.highlights?.length ? selRow.highlights : autoPicks(cardLike(selRow), []).slice(0, 3);
         const card = { id: 'p', lesson: 'x', kind: 'D' as const, term: stripMarkup(selRow.term), prompt: stripMarkup(selRow.text), alts: [] as string[] };
-        const hideTerm = style === 'defonly' || !card.term;
+        const hideTerm = style === 'defonly' || !card.term; // "both" previews the term version
         const p = hl.length ? buildPassage(card, hl, chooseBlanks(hl, 0, 0, { all: settings.hideAllGreen }), { hideTerm }) : null;
         const segs = segmentText(selRow.text, defTextOpts(hideTerm ? 'keys' : 'terms', 1, selRow.term, card, hl) ?? { level: 1 });
         return (
@@ -495,6 +495,7 @@ export function QuickAdd(): ReactElement {
             <select className="field" value={style} onChange={(e) => commit({ style: e.target.value as StudyStyle })} aria-label="Study style" data-testid="quick-style">
               <option value="defonly">Definition only</option>
               <option value="termdef">Term + definition</option>
+              <option value="both">Both (alternate)</option>
             </select>
             <button className="btn btn--small" onClick={undo} aria-label="Undo" disabled={hist.current.at <= 0}>
               ↶
@@ -519,6 +520,7 @@ export function QuickAdd(): ReactElement {
           <select className="field grow" value={style} onChange={(e) => commit({ style: e.target.value as StudyStyle })} aria-label="Study style" data-testid="quick-style">
             <option value="defonly">Definition only</option>
             <option value="termdef">Term + definition</option>
+              <option value="both">Both (alternate)</option>
           </select>
         </div>
       )}

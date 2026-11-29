@@ -34,7 +34,7 @@ export function Properties(): ReactElement {
   const [subject, setSubject] = useState('');
   const [color, setColor] = useState('');
   const [exam, setExam] = useState('');
-  const [styleSel, setStyleSel] = useState<'' | 'defonly' | 'termdef'>('');
+  const [styleSel, setStyleSel] = useState<'' | 'defonly' | 'termdef' | 'both'>('');
   useEffect(() => {
     if (!it) return;
     setName(it.name);
@@ -119,10 +119,11 @@ export function Properties(): ReactElement {
                 <span>Cards:</span>
                 <span>{data.row?.data.cards.length ?? 0}</span>
                 <label htmlFor="pr-style">Study style:</label>
-                <select id="pr-style" className="field" value={styleSel} onChange={(e) => setStyleSel(e.target.value as '' | 'defonly' | 'termdef')} data-testid="pr-style">
+                <select id="pr-style" className="field" value={styleSel} onChange={(e) => setStyleSel(e.target.value as '' | 'defonly' | 'termdef' | 'both')} data-testid="pr-style">
                   <option value="">Use my default (Control Panel)</option>
                   <option value="defonly">Definition only</option>
                   <option value="termdef">Term + definition</option>
+                  <option value="both">Both (alternate)</option>
                 </select>
               </>
             )}

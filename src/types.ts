@@ -34,7 +34,7 @@ export interface Lesson {
 
 export type CardKind = 'D' | 'Q';
 
-export type StudyStyle = 'defonly' | 'termdef';
+export type StudyStyle = 'defonly' | 'termdef' | 'both';
 
 export interface Card {
   id: string;
