@@ -28,6 +28,8 @@ const SETTINGS: [string, string][] = [
   ['Card style', 'Definition (green words hidden in the whole definition) or Term (see the definition, give the term).'],
   ['Always hide every green word', 'On: no green word is ever visible in a question. Off: more blanks appear step by step as a card gets stronger.'],
   ['Cover side and level', 'In the Cover bar above the page. Remembered for each pack. Terms is the default for packs with terms; Key words for definition-only packs.'],
+  ['Typing with several missing words', 'One box for all of them, in any order: type a word and press Enter, and it lands on the blank it fits. You can also type several separated by commas. A word that is not missing here is set aside. Check grades what is left. Turn it off in Control Panel to get one box per blank.'],
+  ['Multiple choice with several missing words', 'Every missing word is asked one after another (Missing word 2 of 3…), each with its own choices. Turn it off in Control Panel to ask just one.'],
   ['Round size', 'How many cards in a Learn round (default 10).'],
   ['New cards per day', '10, 25, 50 or Unlimited.'],
   ['Auto-advance', 'Off by default: you press Continue. Turn it on for a short automatic pause after right answers.'],

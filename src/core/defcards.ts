@@ -83,8 +83,11 @@ export function buildPassage(card: Card, hl: string[], chosen: string[], opts: {
 export interface DefMcQ {
   type: 'dmc';
   passage: DefPassage;
+  /** the choices and answer of the first blank */
   options: string[];
   answer: string;
+  /** with several missing words: the next blanks, asked one after another */
+  more?: { options: string[]; answer: string }[];
 }
 export interface DefTypeQ {
   type: 'dtype';
@@ -156,6 +159,8 @@ export interface DefOpts {
   /** every green word stays hidden: the blanks that are not asked become grey masks */
   hideAll?: boolean;
   hideTerm?: boolean;
+  /** multiple choice asks every blank in turn instead of one */
+  multi?: boolean;
 }
 
 /** One blank is asked; the others are masked (hideAll) or shown again (old behaviour). */
@@ -169,6 +174,17 @@ export function buildDefMc(card: Card, passage: DefPassage, all: Card[], hlOf: (
   // multiple choice tests one blank
   const b = passage.blanks[0];
   if (!b) return null;
+  if (o.multi && passage.blanks.length > 1) {
+    // every blank is asked, one after another; a distractor never equals another blank of the same card
+    const steps = passage.blanks.map((bl) => {
+      const d = defDistractors(card, bl, all, hlOf, rng, 3, passage.blanks.filter((x) => x !== bl).map((x) => x.answer));
+      return d.length ? { options: shuffle([bl.answer, ...d], rng), answer: bl.answer } : null;
+    });
+    if (steps.every(Boolean)) {
+      const [first, ...rest] = steps as { options: string[]; answer: string }[];
+      return { type: 'dmc', passage: { ...passage, blanks: passage.blanks.map((x) => ({ ...x, mask: undefined })) }, options: first.options, answer: first.answer, more: rest };
+    }
+  }
   const one = oneAsked(card, passage, hlOf, o);
   const ds = defDistractors(card, b, all, hlOf, rng, 3, passage.blanks.slice(1).map((x) => x.answer));
   if (ds.length < 1) return null;

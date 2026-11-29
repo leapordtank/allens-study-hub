@@ -160,6 +160,7 @@ export function RoundRunner({
   const [typedMulti, setTypedMulti] = useState<string[]>([]);
   const [combo, setCombo] = useState(0);
   const comboRef = useRef(0);
+  const mcStepRef = useRef<{ options: string[]; answer: string } | null>(null);
   const typedRight = useRef(0);
   const focus = !!settings.focus?.learn;
   const [flash, setFlash] = useState('');
@@ -287,7 +288,7 @@ export function RoundRunner({
       if (hl.length && qtype !== 'order') {
         const chosen = chooseBlanks(hl, rc.box, (st0?.seen ?? 0) + rc.tries, { all: hideAll });
         const passage = buildPassage(card, hl, chosen, { hideTerm: onlyDef });
-        const dopts = { hideAll, hideTerm: onlyDef };
+        const dopts = { hideAll, hideTerm: onlyDef, multi: settings.mcMulti };
         let dq: DefQuestion | null = null;
         if (qtype === 'mc') dq = buildDefMc(card, passage, pack.data.cards, hlOf, Math.random, dopts);
         else if (qtype === 'tf') dq = buildDefTf(card, passage, pack.data.cards, hlOf, Math.random, dopts);
@@ -329,7 +330,7 @@ export function RoundRunner({
       const lightning = lightningOn && isLightning(r, rc, qtype, answerOf(q));
       setTurn({ cardId: card.id, qtype, q, lightning, startedAt: Date.now(), revealOptions: !hideOptions, removed: [], early });
     },
-    [cards, pack, pool, hideOptions, lightningOn, orderSrc, save, onDone, stats, cfg.cardStyle, hlOf, hlInfo, style, hideAll],
+    [cards, pack, pool, hideOptions, lightningOn, orderSrc, save, onDone, stats, cfg.cardStyle, hlOf, hlInfo, style, hideAll, settings.mcMulti],
   );
 
   useEffect(() => {
@@ -410,16 +411,17 @@ export function RoundRunner({
     }
   }
 
-  const submitTyped = () => {
+  const submitTyped = (values?: string[]) => {
     if (!turn || !card || fb) return;
     const q = turn.q;
     if (q.type === 'dtype') {
-      if (typedMulti.every((t) => !t.trim())) return;
-      const ok = gradeBlanks(typedMulti, q.passage.blanks);
-      const exact = q.passage.blanks.every((b, i) => normalize(typedMulti[i] ?? '') === normalize(b.answer));
+      const vals = values ?? typedMulti;
+      if (vals.every((t) => !t.trim())) return;
+      const ok = gradeBlanks(vals, q.passage.blanks);
+      const exact = q.passage.blanks.every((b, i) => normalize(vals[i] ?? '') === normalize(b.answer));
       return finish(
         ok.every(Boolean),
-        typedMulti.join(' · '),
+        vals.join(' · '),
         { exact, expected: q.passage.blanks.map((b) => `[${b.n}] ${b.answer}`).join('   ') },
         ok,
       );
@@ -549,6 +551,11 @@ export function RoundRunner({
       }
       if (!turn || fb) return;
       if ((turn.q.type === 'mc' || turn.q.type === 'dmc') && /^[1-4]$/.test(e.key) && turn.revealOptions && !typing) {
+        if (turn.q.type === 'dmc') {
+          // the option buttons know which blank is being asked
+          document.querySelectorAll<HTMLButtonElement>('[data-testid="option"]')[Number(e.key) - 1]?.click();
+          return;
+        }
         const opts = turn.q.options.filter((o) => !turn.removed.includes(o));
         const o = opts[Number(e.key) - 1];
         if (o) finish(normalize(o) === normalize(turn.q.answer), o);
@@ -570,7 +577,8 @@ export function RoundRunner({
     setFirstHint(false);
     persistRewards(h.rewards);
     if (q.type === 'mc' || q.type === 'dmc') {
-      const wrong = q.options.filter((o) => normalize(o) !== normalize(q.answer) && !turn.removed.includes(o));
+      const src = q.type === 'dmc' && mcStepRef.current ? mcStepRef.current : q;
+      const wrong = src.options.filter((o) => normalize(o) !== normalize(src.answer) && !turn.removed.includes(o));
       if (wrong.length) setTurn({ ...turn, removed: [...turn.removed, wrong[Math.floor(Math.random() * wrong.length)]], revealOptions: true });
     } else if (q.type === 'dtype') {
       // letter masks only for the blanked words
@@ -670,6 +678,8 @@ export function RoundRunner({
             typed={typedMulti}
             setTyped={setTypedMulti}
             onSubmit={submitTyped}
+            mcStepRef={mcStepRef}
+            oneBox={settings.typeOneBox}
             finish={finish}
             revealOptions={() => setTurn({ ...turn, revealOptions: true })}
             matchState={matchState}
@@ -770,6 +780,8 @@ export function RoundRunner({
 }
 
 /** Definition-style question: label + passage with numbered blanks. */
+const p0Blanks = (q: DefQuestion): Blank[] => (q.type === 'dmatch' ? [] : q.passage.blanks);
+
 function DefQuestionView({
   q,
   fb,
@@ -777,6 +789,8 @@ function DefQuestionView({
   typed,
   setTyped,
   onSubmit,
+  mcStepRef,
+  oneBox,
   finish,
   revealOptions,
   matchState,
@@ -792,8 +806,10 @@ function DefQuestionView({
   turn: Turn;
   typed: string[];
   setTyped: (v: string[]) => void;
-  onSubmit: () => void;
-  finish: (correct: boolean, given: string, extra?: { revealed?: boolean; exact?: boolean; expected?: string }) => void;
+  onSubmit: (values?: string[]) => void;
+  mcStepRef: React.MutableRefObject<{ options: string[]; answer: string } | null>;
+  oneBox: boolean;
+  finish: (correct: boolean, given: string, extra?: { revealed?: boolean; exact?: boolean; expected?: string }, perBlank?: boolean[]) => void;
   revealOptions: () => void;
   matchState: { pickedTerm: number | null; done: number[]; wrong: boolean; heartTaken: boolean };
   setMatchState: (s: { pickedTerm: number | null; done: number[]; wrong: boolean; heartTaken: boolean }) => void;
@@ -804,6 +820,27 @@ function DefQuestionView({
   const [flipped, setFlipped] = useState(false);
   const [shake, setShake] = useState(-1);
   const firstRef = useRef<HTMLInputElement>(null);
+  // several missing words in multiple choice: one after another
+  const [picks, setPicks] = useState<{ ans: string; ok: boolean }[]>([]);
+  // one box for every missing word, in any order
+  const [entry, setEntry] = useState('');
+  const [stray, setStray] = useState<string[]>([]);
+  /** Words (one, or several split by comma / semicolon) land on the unfilled blank they match. */
+  const place = (raw: string): { next: string[]; done: boolean } => {
+    const next = p0Blanks(q).map((_, i) => typed[i] ?? '');
+    const blanks = p0Blanks(q);
+    const bad: string[] = [];
+    for (const t of raw.split(/[,;]+/).map((x) => x.trim()).filter(Boolean)) {
+      const free = blanks.map((b, i) => ({ b, i })).filter(({ i }) => !next[i].trim());
+      const exact = free.find(({ b }) => normalize(t) === normalize(b.answer));
+      const hit = exact ?? free.find(({ b }) => gradeShort(t, { term: b.answer, alts: b.alts }).correct);
+      if (hit) next[hit.i] = t;
+      else bad.push(t);
+    }
+    setTyped(next);
+    setStray(bad);
+    return { next, done: next.every((x) => x.trim()) };
+  };
   useEffect(() => {
     if (q.type === 'dtype' && !fb) firstRef.current?.focus();
   }, [q.type, fb]);
@@ -867,15 +904,18 @@ function DefQuestionView({
   }
   const p = q.passage;
   const showAnswers = !!fb || (q.type === 'dflip' && flipped);
+  // words already placed (one-box typing) or already chosen (multi-step multiple choice) show in the sentence
+  const filled: Blank[] = q.type === 'dtype' ? p.blanks.filter((_, i) => (typed[i] ?? '').trim()) : q.type === 'dmc' ? p.blanks.slice(0, picks.length) : [];
+  const shown = showAnswers ? p.blanks : filled;
   const card = (
     <div className="defcard" data-testid="def-passage">
       {p.label !== null && (
         <div className="defcard__label" data-testid="def-label">
-          {showAnswers ? <Passage text={p.label} fill={p.blanks} /> : <Passage text={p.label} blanks={p.blanks} />}
+          <Passage text={p.label} fill={shown} blanks={p.blanks} />
         </div>
       )}
       <p className={`prompt${p.text.length > 200 ? ' prompt--long' : ''}`} data-testid="prompt">
-        {showAnswers ? <Passage text={p.text} fill={p.blanks} /> : <Passage text={p.text} blanks={p.blanks} />}
+        <Passage text={p.text} fill={shown} blanks={p.blanks} />
       </p>
       {turn.autoPicked && !showAnswers && (
         <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.85em' }} data-testid="auto-picked">
@@ -889,10 +929,27 @@ function DefQuestionView({
   );
   switch (q.type) {
     case 'dmc': {
-      const opts = q.options.filter((o) => !turn.removed.includes(o));
+      const steps = [{ options: q.options, answer: q.answer }, ...(q.more ?? [])];
+      const multi = steps.length > 1;
+      const cur = steps[Math.min(picks.length, steps.length - 1)];
+      mcStepRef.current = cur;
+      const opts = cur.options.filter((o) => !turn.removed.includes(o));
+      const choose = (o: string) => {
+        const ok = normalize(o) === normalize(cur.answer);
+        if (!multi) return finish(ok, o, { expected: q.answer });
+        const np = [...picks, { ans: o, ok }];
+        setPicks(np);
+        if (np.length === steps.length) finish(np.every((x) => x.ok), np.map((x) => x.ans).join(' · '), { expected: steps.map((s) => s.answer).join(' · ') }, np.map((x) => x.ok));
+      };
+      const lastPick = picks[picks.length - 1]?.ans;
       return (
         <>
           {card}
+          {multi && !fb && (
+            <p className="muted" style={{ margin: '0 0 4px' }} data-testid="mc-step">
+              Missing word {picks.length + 1} of {steps.length}: choose the word for [{p.blanks[picks.length]?.n ?? picks.length + 1}]
+            </p>
+          )}
           {!turn.revealOptions && !fb ? (
             <button className="btn" onClick={revealOptions} data-testid="show-options">
               Show options
@@ -900,10 +957,10 @@ function DefQuestionView({
           ) : (
             <div className="opts" role="group" aria-label="Choices for the blank">
               {opts.map((o, i) => {
-                const right = normalize(o) === normalize(q.answer);
-                const cls = fb ? (right ? ' is-right' : o === fb.answer ? ' is-wrong' : '') : '';
+                const right = normalize(o) === normalize(cur.answer);
+                const cls = fb ? (right ? ' is-right' : o === (multi ? lastPick : fb.answer) ? ' is-wrong' : '') : '';
                 return (
-                  <button key={o} className={`opt${cls}`} disabled={!!fb} onClick={() => finish(right, o, { expected: q.answer })} data-testid="option">
+                  <button key={o} className={`opt${cls}`} disabled={!!fb} onClick={() => choose(o)} data-testid="option">
                     <span className="opt__key">{i + 1}</span>
                     <span>{o}</span>
                   </button>
@@ -965,7 +1022,63 @@ function DefQuestionView({
               {turn.hintText}
             </p>
           )}
-          {!fb && (
+          {!fb && oneBox && p.blanks.length > 1 && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                // Check: place what is in the box too, then grade (empty blanks count as missed)
+                const { next } = place(entry);
+                setEntry('');
+                let vals = next;
+                if (vals.every((v) => !v.trim())) {
+                  // nothing fitted: what he typed is graded (and missed), so Check is never a dead button
+                  const t = entry.trim() || stray[0];
+                  if (!t) return;
+                  vals = vals.map((v, i) => (i === 0 ? t : v));
+                }
+                onSubmit(vals);
+              }}
+            >
+              <div className="row" style={{ flexWrap: 'nowrap' }}>
+                <input
+                  ref={firstRef}
+                  className="field field--read grow"
+                  value={entry}
+                  onChange={(e) => setEntry(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && entry.trim()) {
+                      // Enter places the word; it never submits until every blank is filled (or Check)
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const { next, done } = place(entry);
+                      setEntry('');
+                      if (done) onSubmit(next);
+                    }
+                  }}
+                  placeholder={`Type a missing word (${typed.filter((t) => (t ?? '').trim()).length} of ${p.blanks.length} found), any order`}
+                  aria-label="Type any missing word"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  data-testid="answer"
+                />
+              </div>
+              {stray.length > 0 && (
+                <p className="muted" style={{ margin: 0 }} data-testid="stray">
+                  Not a missing word here: {stray.join(', ')}
+                </p>
+              )}
+              <div className="row row--end">
+                <button className="btn btn--default" type="submit">
+                  Check
+                </button>
+              </div>
+            </form>
+          )}
+          {!fb && !(oneBox && p.blanks.length > 1) && (
             <form
               className="stack"
               onSubmit={(e) => {

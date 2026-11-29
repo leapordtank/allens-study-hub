@@ -177,6 +177,12 @@ export function ControlPanel(): ReactElement {
             <input type="checkbox" checked={s.indentDefs} onChange={(e) => set('indentDefs', e.target.checked)} data-testid="cp-indent" /> Indent definitions that follow a heading (Document view)
           </label>
           <label className="check">
+            <input type="checkbox" checked={s.typeOneBox} onChange={(e) => set('typeOneBox', e.target.checked)} data-testid="cp-onebox" /> Typing: one box for all missing words, in any order
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.mcMulti} onChange={(e) => set('mcMulti', e.target.checked)} data-testid="cp-mcmulti" /> Multiple choice: ask every missing word, one after another
+          </label>
+          <label className="check">
             <input type="checkbox" checked={s.peekLetters} onChange={(e) => set('peekLetters', e.target.checked)} data-testid="cp-peek" /> Show the first letter of each hidden word (off = hide them completely)
           </label>
           <label className="check">

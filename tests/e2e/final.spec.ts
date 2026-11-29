@@ -25,7 +25,6 @@ test('definition-only pack: only the definition, green words hidden, one input p
   await w.getByTestId('learn-start').click();
   const q = w.getByTestId('question');
   let shots = 0;
-  const asked = new Map<string, number>();
   for (let i = 0; i < 4; i++) {
     await expect(q).toBeVisible();
     await expect(q).toHaveAttribute('data-style', 'definition');
@@ -43,21 +42,48 @@ test('definition-only pack: only the definition, green words hidden, one input p
     expect(card, 'the passage comes from a card').toBeTruthy();
     // every green word is hidden before answering (hideAllGreen is on by default)
     for (const h of card!.highlights) expect(passage, `green word "${h}" visible`).not.toContain(h.toLowerCase());
-    const inputs = await w.getByTestId('answer').count();
-    expect(inputs).toBe(card!.highlights.length);
+    // one box for all missing words
+    expect(await w.getByTestId('answer').count()).toBe(1);
     if (!shots++) await page.screenshot({ path: `test-results/screens/${test.info().project.name}-18-learn-definition-only.png` });
-    // blanks rotate each time a card is asked again in the round (start = times seen)
-    const hl = card!.highlights;
-    const rot = asked.get(card!.prompt) ?? 0;
-    asked.set(card!.prompt, rot + 1);
-    for (let k = 0; k < hl.length; k++) await w.getByTestId('answer').nth(k).fill(hl[(rot + k) % hl.length]);
-    await w.getByRole('button', { name: 'Check' }).click();
+    // type them in REVERSE order, one at a time: each lands on the blank it fits (Enter places, the last one checks)
+    const hl = [...card!.highlights].reverse();
+    for (const h of hl) {
+      await w.getByTestId('answer').fill(h);
+      await w.getByTestId('answer').press('Enter');
+    }
     await expect(w.getByTestId('feedback-right')).toBeVisible();
     await w.getByTestId('continue').click();
   }
 });
 
-test('term pack in Definition style also hides every green word on multiple choice (grey mask for the rest)', async ({ page }) => {
+test('one box: a word that is not missing here is set aside, several words with commas land at once', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [DEFONLY]);
+  await studyMenu(page, 'Learn…');
+  const w = win(page, 'learn');
+  await w.getByTestId('learn-pack').selectOption(defOnly.id);
+  await w.getByTestId('style-type').check();
+  await w.getByTestId('learn-start').click();
+  await expect(w.getByTestId('question')).toBeVisible();
+  const passage = (await w.getByTestId('def-passage').innerText()).toLowerCase();
+  const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const have = new Set(words(passage));
+  const score = (c: (typeof defOnly.cards)[number]) => {
+    const green = new Set(c.highlights.flatMap(words));
+    const rest = words(c.prompt).filter((x) => !green.has(x));
+    return rest.filter((x) => have.has(x)).length / Math.max(1, rest.length);
+  };
+  const card = [...defOnly.cards].sort((x, y) => score(y) - score(x))[0];
+  await w.getByTestId('answer').fill('zzzqqq');
+  await w.getByTestId('answer').press('Enter');
+  await expect(w.getByTestId('stray')).toContainText('zzzqqq');
+  await expect(w.getByTestId('feedback-right')).toHaveCount(0);
+  await w.getByTestId('answer').fill(card.highlights.join(', '));
+  await w.getByTestId('answer').press('Enter');
+  await expect(w.getByTestId('feedback-right')).toBeVisible();
+});
+
+test('multiple choice asks every missing word, one after another', async ({ page }) => {
   await boot(page);
   await importFiles(page, [DEFONLY]);
   await studyMenu(page, 'Learn…');
@@ -65,22 +91,38 @@ test('term pack in Definition style also hides every green word on multiple choi
   await w.getByTestId('learn-pack').selectOption(defOnly.id);
   await w.getByTestId('style-mc').check();
   await w.getByTestId('learn-start').click();
-  const q = w.getByTestId('question');
-  await expect(q).toBeVisible();
-  const card = defOnly.cards.find((c) => c.highlights.length >= 2)!;
-  // wait for a card with several green words, one blank asked and the others masked
-  for (let i = 0; i < 12; i++) {
-    const masks = await w.locator('.blank--mask').count();
-    const passage = (await w.getByTestId('def-passage').innerText()).toLowerCase();
-    if (masks) {
-      expect(await w.locator('.blank').count()).toBeGreaterThan(masks);
-      for (const c of defOnly.cards) for (const h of c.highlights) if (passage.includes(c.prompt.toLowerCase().slice(0, 12))) expect(passage).not.toContain(h.toLowerCase());
-      return;
+  await expect(w.getByTestId('question')).toBeVisible();
+  let sawMulti = false;
+  for (let i = 0; i < 10 && !sawMulti; i++) {
+    const total = await w.getByTestId('mc-step').count();
+    if (total) {
+      sawMulti = true;
+      const passage = (await w.getByTestId('def-passage').innerText()).toLowerCase();
+      const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+      const have = new Set(words(passage));
+      const score = (c: (typeof defOnly.cards)[number]) => {
+        const green = new Set(c.highlights.flatMap(words));
+        const rest = words(c.prompt).filter((x) => !green.has(x));
+        return rest.filter((x) => have.has(x)).length / Math.max(1, rest.length);
+      };
+      const card = [...defOnly.cards].sort((x, y) => score(y) - score(x))[0];
+      expect(card, 'a card with several green words').toBeTruthy();
+      const left = new Set(card!.highlights.map((h) => h.toLowerCase()));
+      for (let k = 0; k < card!.highlights.length; k++) {
+        await expect(w.getByTestId('mc-step')).toContainText(`Missing word ${k + 1} of ${card!.highlights.length}`);
+        const opts = await w.getByTestId('option').allInnerTexts();
+        const pick = opts.findIndex((o) => left.has(o.replace(/^\d/, '').trim().toLowerCase()));
+        expect(pick, 'the right word is among the choices').toBeGreaterThanOrEqual(0);
+        left.delete(opts[pick].replace(/^\d/, '').trim().toLowerCase());
+        await w.getByTestId('option').nth(pick).click();
+      }
+      await expect(w.getByTestId('feedback-right')).toBeVisible();
+      break;
     }
     await w.getByTestId('option').first().click();
     await w.getByTestId('continue').click();
   }
-  expect(card).toBeTruthy();
+  expect(sawMulti, 'a card with several blanks came up').toBe(true);
 });
 
 test('Cover: chips at three levels, side, counters, reveal / re-cover, and it is remembered per pack', async ({ page }) => {

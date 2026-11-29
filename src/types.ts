@@ -206,6 +206,10 @@ export interface Settings {
   hideAllGreen: boolean;
   /** Learn: show the first letter of every hidden green word (off = hide them completely) */
   peekLetters: boolean;
+  /** typing: one box for all missing words, in any order (each lands on the blank it fits) */
+  typeOneBox: boolean;
+  /** multiple choice: ask every missing word one after another, not just one */
+  mcMulti: boolean;
   /** Document view: indent definition rows that follow a heading */
   indentDefs: boolean;
   /** global default for packs without their own setting */
@@ -246,6 +250,8 @@ export const DEFAULT_SETTINGS: Settings = {
   boldHighlights: true,
   hideAllGreen: true,
   peekLetters: false,
+  typeOneBox: true,
+  mcMulti: true,
   indentDefs: false,
   studyStyle: 'termdef',
   simple: true,

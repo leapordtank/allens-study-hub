@@ -50,6 +50,7 @@ Open **My Library**. Double-click (or tap) to open things. Right-click (or long-
 - **Streak 🔥:** answer 10 questions in a day to keep it going. A Freeze covers a missed day. Repair a missed day from the last week in Today → History.
 - **Hint** shows first letters. **Reveal** shows the answer (no heart lost). **Explain** shows where the card comes from in your reviewer.
 - **Card style:** *Definition* (default) shows the whole definition with its green words blanked out, like Gizmo. The better you know a card, the more blanks it gets. *Term* shows the definition and asks for the term.
+- **Several missing words:** typing uses one box, in any order (press Enter after each word, or separate them with commas). Multiple choice asks each missing word one after another.
 - **Continue:** after each answer, read the feedback, then press **Continue** (or Enter / Space, or tap the feedback). Want the old auto-jump back? Control Panel → Learn → Auto-advance.
 - **Combo:** answers in a row fill the combo meter for bonus XP. A miss just resets it.
 - **Focus mode:** press **F** in Learn (or **Ctrl+.** in any window) to hide the status strip and the taskbar. Swipe up from the bottom (or move the mouse there) to see the taskbar again.

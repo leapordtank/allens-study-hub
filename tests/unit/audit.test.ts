@@ -210,6 +210,28 @@ describe.each(loadPacks())('answer-hiding audit: $name', ({ pack }) => {
     expect(bad2).toEqual([]);
   });
 
+  it('multi-step multiple choice: every blank has its own choices and no hidden green word of the card is an option', () => {
+    const bad3: string[] = [];
+    for (const c of cards) {
+      const hl = hlOf(c);
+      if (hl.length < 2) continue;
+      const p = buildPassage(c, hl, chooseBlanks(hl, 0, 0, { all: true }), { hideTerm: true });
+      const q = buildDefMc(c, p, cards, hlOf, seq([0.3, 0.6]), { hideAll: true, hideTerm: true, multi: true });
+      if (!q || !q.more) continue;
+      expect(q.more.length).toBe(p.blanks.length - 1);
+      const steps = [{ options: q.options, answer: q.answer }, ...q.more];
+      steps.forEach((st, i) => {
+        expect(st.options).toContain(st.answer);
+        expect(st.answer).toBe(p.blanks[i].answer);
+        const others = p.blanks.filter((_, k) => k !== i).map((b) => b.answer);
+        for (const o of st.options) if (o !== st.answer && others.some((x) => leaks([o], [{ answer: x }]).length)) bad3.push(c.id + ': option ' + o + ' is another blank');
+      });
+      // the sentence itself hides every blank
+      if (leaks(visibleStrings(q), answersOf(q)).length) bad3.push(c.id + ': passage leaks');
+    }
+    expect(bad3).toEqual([]);
+  });
+
   it('every reviewer block text is searchable (sanity)', () => {
     expect(pack.lessons.every((l) => l.blocks.every((b) => typeof blockText(b) === 'string'))).toBe(true);
   });
