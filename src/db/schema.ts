@@ -87,7 +87,18 @@ export class StudyDb extends Dexie {
         settings: 'key',
       })
       .upgrade((tx) => migrateV1(tx));
+    // v3: same tables; auto-advance after a right answer is now off by default (he presses Continue)
+    this.version(3)
+      .stores({})
+      .upgrade((tx) => migrateV2(tx));
   }
+}
+
+/** v2 → v3: switch auto-advance off once (a note in Help explains it). Packs and progress are untouched. */
+export async function migrateV2(tx: Transaction): Promise<void> {
+  const settings = tx.table('settings');
+  await settings.put({ key: 'autoAdvanceMs', value: 0, updatedAt: Date.now() });
+  await settings.put({ key: 'autoAdvanceNoteSeen', value: false, updatedAt: Date.now() });
 }
 
 /** v1 → v2: every old pack becomes a Library item (at the root) + a pack row. Progress tables are kept. */

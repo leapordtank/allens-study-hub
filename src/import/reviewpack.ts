@@ -1,5 +1,6 @@
 // Validate (and lightly repair) a .reviewpack.json with a hand-written type guard.
-import type { Block, Card, Lesson, ReviewPack } from '../types';
+import type { Block, Card, Lesson, ReviewPack, StudyMode } from '../types';
+import { filterHighlights } from '../core/highlights';
 import { cardId, slugify } from '../core/ids';
 
 export type PackResult = { ok: true; pack: ReviewPack; warnings: string[] } | { ok: false; error: string; newer?: boolean };
@@ -16,7 +17,25 @@ function cleanBlocks(v: unknown, warnings: string[]): Block[] {
   return v.filter((b) => isObj(b) && typeof b.type === 'string').map((b) => cleanBlock(b as Record<string, unknown>, warnings));
 }
 
+const MODES = ['learn', 'blurt', 'recite'] as const;
+function cleanExclude(v: unknown): StudyMode[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter((x): x is StudyMode => (MODES as readonly string[]).includes(x as string));
+  return out.length ? [...new Set(out)] : undefined;
+}
+
+/** Keeps the optional v3 fields: exclude (all blocks), count (list), cover (table), alt (image). */
 function cleanBlock(b: Record<string, unknown>, w: string[]): Block {
+  const out = cleanBlockInner(b, w) as Block & Record<string, unknown>;
+  const ex = cleanExclude(b.exclude);
+  if (ex) out.exclude = ex;
+  if (out.type === 'list' && b.count === true) out.count = true;
+  if (out.type === 'table' && Array.isArray(b.cover)) out.cover = b.cover.map(Number).filter((n) => Number.isInteger(n) && n >= 0);
+  if (out.type === 'image' && typeof b.alt === 'string' && b.alt.trim()) out.alt = b.alt.trim();
+  return out;
+}
+
+function cleanBlockInner(b: Record<string, unknown>, w: string[]): Block {
   switch (b.type) {
     case 'h2':
     case 'p':
@@ -32,7 +51,10 @@ function cleanBlock(b: Record<string, unknown>, w: string[]): Block {
     case 'defs':
       return {
         type: 'defs',
-        items: (Array.isArray(b.items) ? b.items : []).filter(isObj).map((i) => ({ term: str(i.term), def: cleanBlocks(i.def, w) })),
+        items: (Array.isArray(b.items) ? b.items : []).filter(isObj).map((i) => {
+          const ex = cleanExclude(i.exclude);
+          return { term: str(i.term), def: cleanBlocks(i.def, w), ...(ex ? { exclude: ex } : {}) };
+        }),
       };
     case 'table': {
       const cell = (c: unknown) => cleanBlocks(c, w);
@@ -88,7 +110,9 @@ export function validateReviewPack(v: unknown): PackResult {
     let lesson = str(c.lesson);
     if (!lessonIds.has(lesson)) lesson = lessons[0].id;
     const alts = Array.isArray(c.alts) ? c.alts.map((a) => str(a)).filter(Boolean) : undefined;
-    cards.push({ id, lesson, kind, term, prompt, ...(alts && alts.length ? { alts } : {}) });
+    const highlights = filterHighlights(c.highlights, { term, prompt });
+    const ex = cleanExclude(c.exclude);
+    cards.push({ id, lesson, kind, term, prompt, ...(alts && alts.length ? { alts } : {}), ...(highlights.length ? { highlights } : {}), ...(ex ? { exclude: ex } : {}) });
   }
   if (dropped) warnings.push(`${dropped} card${dropped === 1 ? '' : 's'} had no term or prompt and were skipped.`);
   const images: Record<string, string> = {};

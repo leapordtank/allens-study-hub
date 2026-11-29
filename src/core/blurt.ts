@@ -1,10 +1,10 @@
 // Offline free-recall checking (R8). Grades are only suggestions; she can change any of them.
-import type { Card, Lesson } from '../types';
+import type { Block, Card, Lesson, StudyMode } from '../types';
 import { accepted } from './grade';
 import { looseEq } from './fuzzy';
 import { tokens } from './normalize';
 import { contentWords } from './stopwords';
-import { blocksText, lessonDefs, linkCard, walkBlocks } from './blocks';
+import { blocksText, linkCard } from './blocks';
 import { stripMarkup } from './markup';
 
 export type FactGrade = 'recalled' | 'partial' | 'missed';
@@ -21,26 +21,46 @@ export function buildFacts(lesson: Lesson, allCards: Card[]): Fact[] {
   const cards = allCards.filter((c) => c.lesson === lesson.id);
   const facts: Fact[] = [];
   const linked = new Set<string>();
-  for (const d of lessonDefs(lesson, cards)) {
-    const ids = d.cardId ? [d.cardId] : [];
-    ids.forEach((i) => linked.add(i));
-    facts.push({ id: `d${facts.length}`, term: stripMarkup(d.term), def: d.defText, cardIds: ids, source: 'defs' });
-  }
-  walkBlocks(lesson.blocks, (b) => {
-    if (b.type !== 'table') return;
-    for (const row of b.rows ?? []) {
-      if (!row.length) continue;
-      const term = blocksText(row[0]);
-      const def = row.slice(1).map(blocksText).join(' · ');
-      if (!term.trim()) continue;
-      const card = linkCard(term, def, cards);
-      if (card) linked.add(card.id);
-      facts.push({ id: `t${facts.length}`, term, def, cardIds: card ? [card.id] : [], source: 'table' });
+  const off = (x: { exclude?: StudyMode[] } | undefined) => !!x?.exclude?.includes('blurt');
+  // defs rows first (same order as the reviewer), then table rows; blocks / rows left out of Blurt are skipped
+  const defs: { term: string; def: Block[] }[] = [];
+  const rows: Block[][][] = [];
+  const walk = (blocks: Block[], inherited: boolean) => {
+    for (const b of blocks) {
+      const skip = inherited || off(b);
+      if (b.type === 'defs') for (const it of b.items ?? []) {
+        const card = linkCard(it.term, blocksText(it.def), cards);
+        if (skip || off(it)) {
+          if (card) linked.add(card.id); // its card stays out too
+          continue;
+        }
+        defs.push(it);
+      }
+      if (b.type === 'table' && !skip) rows.push(...(b.rows ?? []));
+      if (b.type === 'side') walk(b.text ?? [], skip);
+      if (b.type === 'row') (b.cols ?? []).forEach((c) => walk(c, skip));
     }
-  });
+  };
+  walk(lesson.blocks, false);
+  const defOrder = [...defs];
+  for (const d of defOrder) {
+    const defText = blocksText(d.def);
+    const card = linkCard(d.term, defText, cards);
+    if (card) linked.add(card.id);
+    facts.push({ id: 'd' + facts.length, term: stripMarkup(d.term), def: defText, cardIds: card ? [card.id] : [], source: 'defs' });
+  }
+  for (const row of rows) {
+    if (!row.length) continue;
+    const term = blocksText(row[0]);
+    const def = row.slice(1).map(blocksText).join(' · ');
+    if (!term.trim()) continue;
+    const card = linkCard(term, def, cards);
+    if (card) linked.add(card.id);
+    facts.push({ id: 't' + facts.length, term, def, cardIds: card ? [card.id] : [], source: 'table' });
+  }
   for (const c of cards) {
-    if (linked.has(c.id)) continue;
-    facts.push({ id: `c${facts.length}`, term: stripMarkup(c.term), def: stripMarkup(c.prompt), cardIds: [c.id], source: 'card' });
+    if (linked.has(c.id) || off(c)) continue;
+    facts.push({ id: 'c' + facts.length, term: stripMarkup(c.term), def: stripMarkup(c.prompt), cardIds: [c.id], source: 'card' });
   }
   return facts;
 }

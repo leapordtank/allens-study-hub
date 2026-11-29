@@ -56,6 +56,8 @@ async function handle(events: PhaseEvent[], onReopen: boolean): Promise<void> {
   const s = await repo.getSettings();
   for (const e of events) {
     if (e.focusMs > 0) await repo.addFocus(e.focusMs / 60000, state.workingOn);
+    // a finished focus block (or a Flowtime stretch of 10+ minutes) counts for the daily quest
+    if ((e.ended === 'focus' && e.focusMs >= 0.95 * lengthsOf(state).focus * 60000) || (e.ended === 'flow' && e.focusMs >= 10 * 60000)) await repo.questEvent('focus', 1);
     if (isBreak(e.ended) && state.heartsBreak) {
       await repo.putRewards(breakRefill(await repo.getRewards(), Date.now()));
       state = { ...state, heartsBreak: false };

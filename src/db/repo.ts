@@ -455,6 +455,7 @@ export async function saveBlurt(packId: string, lessonId: string, pct: number, g
   if (gapCardIds.length) await makeCardsDueToday(packId, gapCardIds);
   await addLogs([{ packId, lessonId, ts: Date.now(), app: 'blurt', correct: pct >= 50, answer: String(pct) }]);
   await countStreak(factsChecked);
+  await questEvent('blurt', 1);
 }
 
 export async function markRecite(packId: string, lessonId: string, defKey: string, got: boolean, cardId?: string): Promise<void> {
@@ -465,6 +466,7 @@ export async function markRecite(packId: string, lessonId: string, defKey: strin
   await putLessonState({ ...ls, lastRecite: localDate(), reciteMissed: [...set] });
   if (!got && cardId) await makeCardsDueToday(packId, [cardId]);
   await addLogs([{ packId, lessonId, cardId, ts: Date.now(), app: 'recite', correct: got }]);
+  await questEvent('recite', 1);
 }
 
 export async function touchRecite(packId: string, lessonId: string): Promise<void> {
@@ -573,3 +575,98 @@ export async function wipeAll(): Promise<void> {
 }
 
 export type { FocusLog, WinState };
+
+// ---- v3: quests, achievements, card id carry-over ----
+import { addXp, checkAchievements, isComeback, levelInfo, questProgress, type AchievementDef, type QuestDef, type QuestKind } from '../core/gamify';
+
+type GameListener = (e: { quests: QuestDef[]; achievements: AchievementDef[]; levelUp?: number }) => void;
+const gameListeners = new Set<GameListener>();
+/** UI subscribes to show "Quest done" / achievement / level-up messages. */
+export function onGameEvent(l: GameListener): () => void {
+  gameListeners.add(l);
+  return () => gameListeners.delete(l);
+}
+function emitGame(e: { quests: QuestDef[]; achievements: AchievementDef[]; levelUp?: number }): void {
+  if (e.quests.length || e.achievements.length || e.levelUp) gameListeners.forEach((l) => l(e));
+}
+
+/** Count progress toward today's quests (and pay out finished ones). */
+export async function questEvent(kind: QuestKind, n = 1): Promise<void> {
+  if (n <= 0) return;
+  const before = await getRewards();
+  const { rewards, finished } = questProgress(before, kind, n, localDate());
+  await putRewards(rewards);
+  const lv0 = levelInfo(before.xpTotal).level;
+  const lv1 = levelInfo(rewards.xpTotal).level;
+  emitGame({ quests: finished, achievements: [], levelUp: lv1 > lv0 ? lv1 : undefined });
+}
+
+/** Add XP earned outside Learn rounds (speed runs). */
+export async function earnXp(xp: number): Promise<void> {
+  const before = await getRewards();
+  const after = addXp(before, xp, localDate());
+  await putRewards(after);
+  const lv1 = levelInfo(after.xpTotal).level;
+  emitGame({ quests: [], achievements: [], levelUp: lv1 > levelInfo(before.xpTotal).level ? lv1 : undefined });
+}
+
+/** After a Learn round: round counters, quests (typed / perfect / mastered), achievements, level-up. */
+export async function recordRound(opts: {
+  packId: string;
+  typedRight: number;
+  perfect: boolean;
+  newlyMastered: number;
+  xpBefore: number;
+}): Promise<void> {
+  const today = localDate();
+  let r = await getRewards();
+  r = { ...r, roundsDone: r.roundsDone + 1, perfectRounds: r.perfectRounds + (opts.perfect ? 1 : 0) };
+  const quests: QuestDef[] = [];
+  for (const [kind, n] of [
+    ['typed', opts.typedRight],
+    ['perfect', opts.perfect ? 1 : 0],
+    ['master', opts.newlyMastered],
+  ] as [QuestKind, number][]) {
+    if (n <= 0) continue;
+    const q = questProgress(r, kind, n, today);
+    r = q.rewards;
+    quests.push(...q.finished);
+  }
+  // mastery achievements
+  const row = await db.packs.get(opts.packId);
+  const states = await statesFor(opts.packId);
+  let lessonMastered = false;
+  let packMastered = false;
+  if (row && row.data.cards.length) {
+    const mastered = (id: string) => (states.get(id)?.box ?? 0) >= 3;
+    packMastered = row.data.cards.every((c) => mastered(c.id));
+    lessonMastered = row.data.lessons.some((l) => {
+      const cs = row.data.cards.filter((c) => c.lesson === l.id);
+      return cs.length > 0 && cs.every((c) => mastered(c.id));
+    });
+  }
+  const a = checkAchievements(r, today, { lessonMastered, packMastered, comeback: isComeback(r, today) });
+  r = a.rewards;
+  await putRewards(r);
+  const lv0 = levelInfo(opts.xpBefore).level;
+  const lv1 = levelInfo(r.xpTotal).level;
+  emitGame({ quests, achievements: a.earned, levelUp: lv1 > lv0 ? lv1 : undefined });
+}
+
+/** A card's text changed in Pack Studio, so its id changed: carry its progress, edits and logs over. */
+export async function carryCardId(packId: string, oldId: string, newId: string): Promise<void> {
+  if (oldId === newId) return;
+  await db.transaction('rw', [db.cardStates, db.cardEdits, db.logs], async () => {
+    const st = await db.cardStates.get([packId, oldId]);
+    if (st && !(await db.cardStates.get([packId, newId]))) {
+      await db.cardStates.put({ ...st, cardId: newId, updatedAt: Date.now() });
+      await db.cardStates.delete([packId, oldId]);
+    }
+    const ed = await db.cardEdits.get([packId, oldId]);
+    const prev = [...new Set([...(ed?.prevIds ?? []), oldId])];
+    await db.cardEdits.put({ ...(ed ?? {}), packId, cardId: newId, prevIds: prev, updatedAt: Date.now() });
+    if (ed) await db.cardEdits.delete([packId, oldId]);
+    await db.logs.where('cardId').equals(oldId).modify({ cardId: newId });
+  });
+  changed();
+}
