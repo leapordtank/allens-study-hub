@@ -109,7 +109,11 @@ export function Learn(): ReactElement {
         before={phase.before}
         after={phase.after}
         onAnother={async () => {
-          if (!(await begin(cfg))) setPhase({ kind: 'start' });
+          if (await begin(cfg)) return;
+          // nothing left in this lesson today: continue with the whole pack
+          const whole = { ...cfg, scope: { kind: 'pack' as const } };
+          if (cfg.scope.kind !== 'pack' && (await begin(whole))) return setCfg(whole);
+          setPhase({ kind: 'start' });
         }}
         onSpeed={() => setPhase({ kind: 'speed' })}
       />

@@ -30,6 +30,8 @@ export async function noShare(page: Page): Promise<void> {
 export async function boot(page: Page): Promise<void> {
   await page.goto('./');
   await expect(page.getByRole('toolbar', { name: 'Taskbar' })).toBeVisible();
+  // Today opens by itself at startup; wait for it so later steps don't race it
+  await expect(page.locator('.win[data-app="today"]')).toBeVisible();
 }
 
 export const win = (page: Page, app: string): Locator => page.locator(`.win[data-app="${app}"]`);
@@ -47,7 +49,8 @@ export async function openDesktop(page: Page, id: string): Promise<void> {
 /** Minimize every open window (to reach the desktop on a phone). */
 export async function minimizeAll(page: Page): Promise<void> {
   const open = page.locator('.win[data-app]:not(.is-min)');
-  while (await open.count()) await open.first().getByRole('button', { name: 'Minimize' }).click();
+  // click through the DOM: on a phone every window is full-screen, so most are covered by the top one
+  while (await open.count()) await open.first().getByRole('button', { name: 'Minimize' }).evaluate((b) => (b as HTMLButtonElement).click());
 }
 
 /** Study menu → item. */

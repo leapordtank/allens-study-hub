@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { MINI, isPhone, boot, importFiles, pack, playRound, setRewards, studyMenu, win } from './helpers';
 
-async function startLearn(page: import('@playwright/test').Page, style: 'mixed' | 'mc' | 'type' | 'flash' = 'mixed'): Promise<void> {
+async function startLearn(page: import('@playwright/test').Page, style: 'mixed' | 'mc' | 'type' | 'flash' = 'mixed', oneLesson = false): Promise<void> {
   await studyMenu(page, 'Learn…');
   const w = win(page, 'learn');
   await w.getByTestId('learn-pack').selectOption(pack.id);
   await w.getByTestId(`style-${style}`).check();
+  if (oneLesson) await w.getByLabel('One lesson:').check();
   await w.getByTestId('learn-start').click();
   await expect(w.getByTestId('question')).toBeVisible();
 }
@@ -13,7 +14,7 @@ async function startLearn(page: import('@playwright/test').Page, style: 'mixed' 
 test('4. Learn (Mixed): finish a round with one miss; Forgotten returns; hearts, XP, coins; complete screen; switch styles', async ({ page }) => {
   await boot(page);
   await importFiles(page, [MINI]);
-  await startLearn(page, 'mixed');
+  await startLearn(page, 'mixed', true);
   const w = win(page, 'learn');
   await expect(w.getByTestId('hearts')).toContainText('15');
   const r = await playRound(page, { missFirstTyped: true });
