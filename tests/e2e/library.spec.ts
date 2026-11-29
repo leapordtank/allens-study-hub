@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { MINI, playRound, boot, docxFile, importFiles, isPhone, itemMenu, newFolder, openDesktop, pack, studyMenu, win } from './helpers';
 
-test('1. fresh app: desktop with ≤ 7 icons, taskbar, tray clock, Today opens', async ({ page }) => {
+test('1. fresh app: desktop with 6 icons, taskbar, tray clock, Today opens', async ({ page }) => {
   await boot(page);
   const icons = page.locator('.dicon');
   await expect(icons.first()).toBeVisible();
-  expect(await icons.count()).toBeLessThanOrEqual(7);
+  expect(await icons.count()).toBe(6);
   await expect(page.getByTestId('tray-clock')).toBeVisible().catch(async () => {
     // the clock hides on narrow phones to save room; it must still exist
     expect(await page.getByTestId('tray-clock').count()).toBe(1);
@@ -94,7 +94,7 @@ test('2–3. import into a folder, open the docx, then manage the Library', asyn
   };
   await del();
   await studyMenu(page, 'My Library');
-  await openDesktop(page, 'bin');
+  await studyMenu(page, 'Recycle Bin');
   const bin = win(page, 'bin');
   await expect(bin.getByTestId(`bin-${pack.title}`)).toBeVisible();
   await bin.getByTestId(`bin-${pack.title}`).click();
@@ -103,7 +103,7 @@ test('2–3. import into a folder, open the docx, then manage the Library', asyn
   await studyMenu(page, 'My Library');
   await expect(lib.getByTestId(`item-${pack.title}`)).toBeVisible();
   await del();
-  await openDesktop(page, 'bin');
+  await studyMenu(page, 'Recycle Bin');
   await bin.getByTestId('empty-bin').click();
   await page.getByRole('dialog', { name: 'Empty Recycle Bin' }).getByRole('button', { name: 'Empty' }).click();
   await expect(bin).toContainText('The Recycle Bin is empty.');

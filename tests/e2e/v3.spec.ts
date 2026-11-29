@@ -2,7 +2,7 @@
 // image zoom, Endless, quests / level-up, offline.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { MINI, boot, importFiles, isPhone, noHorizontalScroll, noShare, pack, playRound, setRewards, studyMenu, win } from './helpers';
+import { MINI, boot, fullMode, importFiles, isPhone, noHorizontalScroll, noShare, pack, playRound, setRewards, studyMenu, win } from './helpers';
 
 /** The mini pack with green words on every D card (2nd and last long word of the definition). */
 function hlPack(): Buffer {
@@ -46,7 +46,7 @@ async function roundsDone(page: Page): Promise<number> {
 }
 
 async function openStudio(page: Page): Promise<ReturnType<typeof win>> {
-  await studyMenu(page, 'Pack Studio');
+  await studyMenu(page, 'Pack Studio (advanced)');
   const s = win(page, 'studio');
   await s.getByRole('option', { name: pack.title }).click();
   await expect(s.getByTestId('studio')).toBeVisible();
@@ -214,26 +214,6 @@ test('v3-4. Pack Studio: edit, green word, Blurt off, make cards, export json/do
   }
 });
 
-test('v3-5. New pack from pasted notes', async ({ page }) => {
-  await boot(page);
-  await page.getByRole('button', { name: 'Study' }).click();
-  await page.getByTestId('menu-newpack').click();
-  const d = page.getByRole('dialog');
-  await d.getByTestId('newpack-title').fill('Pasted Pack');
-  await d.getByTestId('newpack-paste').check();
-  // what a paste from Word / Google Docs leaves in the box
-  await d.getByTestId('paste-box').evaluate((el) => {
-    el.innerHTML = '<h1>Aralin 1: Tula</h1><p><b>Tanaga</b> – maikling tula na may apat na taludtod.</p><p><b>Dalit</b> – tulang pumupuri sa Diyos.</p>';
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await d.getByRole('button', { name: 'Preview' }).click();
-  await expect(d.getByTestId('paste-preview')).toContainText('1 lesson');
-  await d.getByTestId('newpack-create').click();
-  const s = win(page, 'studio');
-  await expect(s.getByTestId('studio')).toBeVisible();
-  await expect(s.getByTestId('def-term').first()).toHaveValue('Tanaga');
-});
-
 test('v3-6. Side pictures and figures scale with zoom (x1.5 at 150 %) and never overflow', async ({ page }) => {
   await boot(page);
   await importFiles(page, [MINI]);
@@ -304,6 +284,7 @@ test('v3-6c. an edit is kept if the page reloads within a second', async ({ page
 test('v3-7. Endless keeps the rounds coming; level-up and quests', async ({ page }) => {
   test.setTimeout(180_000);
   await boot(page);
+  await fullMode(page);
   await importFiles(page, [MINI]);
   await setRewards(page, { xpTotal: 95 });
   await page.reload();

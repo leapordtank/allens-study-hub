@@ -3,15 +3,15 @@ import * as repo from '../../db/repo';
 import { useSettings } from '../shared/hooks';
 
 const NEW_IN_V3: string[] = [
-  'Definition cards (Gizmo style): the whole definition is shown with its green words blanked out. More blanks appear as you get better.',
-  'After every answer you press Continue (or Enter / Space / tap the feedback), so you have time to read why. You can turn auto-advance back on in Control Panel.',
-  'Study as much as you want: Everything (review ahead), Weakest cards and Endless mode. Early practice never hurts your schedule.',
-  'Focus mode hides the status strip and the taskbar: F in Learn, Ctrl+. in any window.',
-  'Pack Studio: edit your reviewer, pick green words with the marker, choose what goes into Learn / Blurt / Cover, make cards, and export to .reviewpack.json, Word or Quizlet.',
-  'New pack… from scratch, from pasted notes, or from a Word file.',
-  'Pictures now grow and shrink with Zoom, and side pictures line up in one column.',
-  'Levels, a daily XP goal, 3 daily quests, achievements (Trophies) and a ghost race against last-week you. A combo meter rewards answers in a row.',
-  'A gentle bedtime nudge after 11 pm (change it in Control Panel). Sleep is part of studying.',
+  'Quick Add: paste your notes (plain or from Google Docs / Word), check the list, select key words and press Hide this, then Study now. No terms needed: a paragraph by itself becomes a definition-only card.',
+  'Definition only: Learn shows just the definition with its green words hidden as numbered blanks. You are never asked to type a term. Packs with terms can still use Term + definition.',
+  'Always hide every green word (on by default): when one blank is asked, the other green words stay hidden as grey marks.',
+  'Cover now covers everything. Key words, or whole sentences, hide behind small chips the size of the word. Tap a chip to reveal it, tap again to cover it. Choose Cover side (Terms, Definitions, Key words, Both) and level (1 Key words, 2 Key words + auto, 3 Everything).',
+  'Keep it simple (on by default) hides coins, shop, hearts, quests, ghost race, trophies and levels. Streak, the daily goal ring, Today, Learn, Cover, Blurt, Timer and your Library stay.',
+  'Today has one big Study now button. When you are done for the day it keeps going with your weakest cards.',
+  'Pictures and the page width follow Zoom (Ctrl + wheel or pinch also zooms).',
+  'Coverage (Library → Properties → Coverage) shows how much of your reviewer Learn, Blurt and Cover reach, and can make cards from the parts nothing quizzes yet.',
+  'Pack Studio is still there for tables, pictures and full control (Study menu → Pack Studio (advanced)).',
 ];
 
 const SR: string[] = [
@@ -22,12 +22,32 @@ const SR: string[] = [
   'With an exam date, everything is squeezed so all cards get one last review the day before.',
 ];
 
+const SETTINGS: [string, string][] = [
+  ['Keep it simple', 'Control Panel → Keep it simple. Hides coins, shop, hearts, quests, ghost race, trophies and levels. Turn it off to bring them all back; your progress is kept.'],
+  ['Study style', 'Definition only (no term) or Term + definition. Default for new packs is in Control Panel → Learn; each pack can have its own in Library → Properties.'],
+  ['Card style', 'Definition (green words hidden in the whole definition) or Term (see the definition, give the term).'],
+  ['Always hide every green word', 'On: no green word is ever visible in a question. Off: more blanks appear step by step as a card gets stronger.'],
+  ['Cover side and level', 'In the Cover bar above the page. Remembered for each pack. Terms is the default for packs with terms; Key words for definition-only packs.'],
+  ['Round size', 'How many cards in a Learn round (default 10).'],
+  ['New cards per day', '10, 25, 50 or Unlimited.'],
+  ['Auto-advance', 'Off by default: you press Continue. Turn it on for a short automatic pause after right answers.'],
+  ['Hide options first', 'Multiple choice shows a Show options button first, so you try to recall before you see choices.'],
+  ['Lightning', 'About 1 in 8 questions is a timed Lightning question worth double.'],
+  ['Icon size', 'Small or large desktop icons (Control Panel → Display).'],
+  ['Vibrate and notifications', 'Timer phases can vibrate your phone and send a notification. Both are off until you allow them.'],
+  ['Sound and volume', 'Little chimes for right and wrong answers and for the timer. The speaker in the tray mutes everything.'],
+  ['Daily goal, bedtime, reminder', 'Control Panel → Goals & rest. The reminder only shows while Study Hub is open.'],
+  ['Reading size and Zoom', 'Control Panel sets the reading size; Zoom in a Document window changes only that window.'],
+  ['Focus mode', 'F in Learn or Ctrl+. in any window hides the strip and taskbar.'],
+];
+
 const TOPICS: [string, string][] = [
   ['Getting started', 'Study menu → Import files… (or New pack…), then choose your .reviewpack.json, .docx or Quizlet .tsv. It shows up in My Library.'],
   ['Daily routine', 'Open Today (it opens by itself) and do the plan from top to bottom. When it says done, Extra practice is there if you want more.'],
   ['My Library', 'Double-click to open. Right-click (or long-press on a phone) for Rename, Move to…, Delete, Properties, Edit in Pack Studio and more. Deleted things go to the Recycle Bin.'],
   ['Learn', 'Answer styles: Mixed, Multiple choice only, Type the answer, Flashcards only. Card style: Definition (green words blanked) or Term. Hearts (off in Keep it simple) go down when you miss; they refill +1 every 10 minutes up to 15, and at 0 a break gives you at least 5. You can always keep going with Flashcards.'],
   ['Hint, Reveal, Explain', 'Hint shows first letters of the blanked words (1 coin). Reveal shows the answer without losing a heart. Explain shows where the card comes from in your reviewer (blanked until you answer).'],
+  ['Quick Add', 'Paste, check the list, select words and press Hide this (or the H key). Tap a green word to remove it. Study now saves and starts Learn. More (the three dots) has Undo, Paste more notes, Coverage and Pack Studio.'],
   ['Pack Studio', 'Click a block to edit it. Select words in a definition and press Marker to make them green words. The Learn / Blurt / Cover boxes choose where a block is used. Checks lists things to fix.'],
   ['Blurt', 'Write everything you remember about a lesson, then see what you missed. Missed facts become due today.'],
   ['Cover', 'Open a document and press Cover: key words hide behind small chips. Say each one, then tap to check. Cover side, level and Reveal all are in the bar above the page.'],
@@ -51,7 +71,7 @@ export function Help(): ReactElement {
         </p>
       )}
       <section style={{ marginBottom: 12 }}>
-        <strong>What&apos;s new in v3</strong>
+        <strong>What&apos;s new</strong>
         <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
           {NEW_IN_V3.map((t) => (
             <li key={t}>{t}</li>
@@ -66,6 +86,14 @@ export function Help(): ReactElement {
           ))}
         </ol>
       </section>
+      <h3 style={{ fontSize: '1em', margin: '12px 0 4px' }}>Settings</h3>
+      {SETTINGS.map(([t, d]) => (
+        <section key={t} style={{ marginBottom: 8 }} data-testid="help-setting">
+          <strong>{t}</strong>
+          <p style={{ margin: '2px 0 0' }}>{d}</p>
+        </section>
+      ))}
+      <h3 style={{ fontSize: '1em', margin: '12px 0 4px' }}>How things work</h3>
       {TOPICS.map(([t, d]) => (
         <section key={t} style={{ marginBottom: 10 }}>
           <strong>{t}</strong>

@@ -55,7 +55,7 @@ export async function minimizeAll(page: Page): Promise<void> {
 
 /** Study menu → item. */
 export async function studyMenu(page: Page, label: string): Promise<void> {
-  await page.getByRole('button', { name: 'Study' }).click();
+  await page.getByRole('button', { name: 'Study', exact: true }).click();
   await page.getByRole('menu', { name: 'Study menu' }).getByRole('menuitem', { name: label, exact: true }).click();
 }
 
@@ -209,4 +209,37 @@ export async function setRewards(page: Page, patch: Record<string, unknown>): Pr
       req.onerror = () => reject(req.error);
     });
   }, patch);
+}
+
+export const DEFONLY = 'tests/fixtures/definition_only.reviewpack.json';
+
+/** Write one setting straight into IndexedDB (then reload so the app reads it). */
+export async function setSettingDb(page: Page, key: string, value: unknown): Promise<void> {
+  await page.evaluate(
+    async ([k, v]) => {
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('allens-study-hub');
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('settings', 'readwrite');
+          tx.objectStore('settings').put({ key: k, value: v, updatedAt: Date.now() });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    },
+    [key, value] as [string, unknown],
+  );
+}
+
+/** Turn "Keep it simple" off (coins, hearts, shop, quests, trophies come back). */
+export async function fullMode(page: Page): Promise<void> {
+  await setSettingDb(page, 'simple', false);
+  await page.reload();
+  await expect(page.getByRole('toolbar', { name: 'Taskbar' })).toBeVisible();
+  await expect(page.locator('.win[data-app="today"]')).toBeVisible();
 }

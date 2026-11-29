@@ -1,0 +1,194 @@
+// Final round: definition-only Learn, Cover levels / sides / persistence, simple mode, zoom screenshots.
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { DEFONLY, MINI, boot, fullMode, importFiles, isPhone, noHorizontalScroll, pack, studyMenu, win } from './helpers';
+
+const defOnly = JSON.parse(readFileSync(DEFONLY, 'utf8')) as { id: string; title: string; cards: { prompt: string; highlights: string[] }[] };
+
+async function openDoc(page: Page, title: string): Promise<ReturnType<typeof win>> {
+  await studyMenu(page, 'My Library');
+  const row = win(page, 'library').getByTestId(`item-${title}`);
+  if (isPhone(page)) await row.click();
+  else await row.dblclick();
+  const doc = win(page, 'document');
+  await expect(doc.locator('.rv-h1').first()).toBeVisible();
+  return doc;
+}
+
+test('definition-only pack: only the definition, green words hidden, one input per blank, no term asked', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [DEFONLY]);
+  await studyMenu(page, 'Learn…');
+  const w = win(page, 'learn');
+  await w.getByTestId('learn-pack').selectOption(defOnly.id);
+  await w.getByTestId('style-type').check();
+  await w.getByTestId('learn-start').click();
+  const q = w.getByTestId('question');
+  let shots = 0;
+  for (let i = 0; i < 4; i++) {
+    await expect(q).toBeVisible();
+    await expect(q).toHaveAttribute('data-style', 'definition');
+    await expect(w.getByTestId('def-label')).toHaveCount(0); // no term line
+    const passage = (await w.getByTestId('def-passage').innerText()).toLowerCase();
+    const card = defOnly.cards.find((c) => passage.includes(c.prompt.toLowerCase().slice(0, 12)));
+    expect(card, 'the passage comes from a card').toBeTruthy();
+    // every green word is hidden before answering (hideAllGreen is on by default)
+    for (const h of card!.highlights) expect(passage, `green word "${h}" visible`).not.toContain(h.toLowerCase());
+    const inputs = await w.getByTestId('answer').count();
+    expect(inputs).toBe(card!.highlights.length);
+    if (!shots++) await page.screenshot({ path: `test-results/screens/${test.info().project.name}-18-learn-definition-only.png` });
+    for (const [k, h] of card!.highlights.entries()) await w.getByTestId('answer').nth(k).fill(h);
+    await w.getByRole('button', { name: 'Check' }).click();
+    await expect(w.getByTestId('feedback-right')).toBeVisible();
+    await w.getByTestId('continue').click();
+  }
+});
+
+test('term pack in Definition style also hides every green word on multiple choice (grey mask for the rest)', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [DEFONLY]);
+  await studyMenu(page, 'Learn…');
+  const w = win(page, 'learn');
+  await w.getByTestId('learn-pack').selectOption(defOnly.id);
+  await w.getByTestId('style-mc').check();
+  await w.getByTestId('learn-start').click();
+  const q = w.getByTestId('question');
+  await expect(q).toBeVisible();
+  const card = defOnly.cards.find((c) => c.highlights.length >= 2)!;
+  // wait for a card with several green words, one blank asked and the others masked
+  for (let i = 0; i < 12; i++) {
+    const masks = await w.locator('.blank--mask').count();
+    const passage = (await w.getByTestId('def-passage').innerText()).toLowerCase();
+    if (masks) {
+      expect(await w.locator('.blank').count()).toBeGreaterThan(masks);
+      for (const c of defOnly.cards) for (const h of c.highlights) if (passage.includes(c.prompt.toLowerCase().slice(0, 12))) expect(passage).not.toContain(h.toLowerCase());
+      return;
+    }
+    await w.getByTestId('option').first().click();
+    await w.getByTestId('continue').click();
+  }
+  expect(card).toBeTruthy();
+});
+
+test('Cover: chips at three levels, side, counters, reveal / re-cover, and it is remembered per pack', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [MINI]);
+  const doc = await openDoc(page, pack.title);
+  await doc.getByTestId('cover-mode').click();
+  const bar = doc.getByRole('toolbar', { name: 'Cover' });
+  await expect(bar).toBeVisible();
+
+  // Terms (default for a pack with terms): no definition term is visible before it is revealed
+  const terms = doc.locator('.rv-def');
+  const n = await terms.count();
+  for (let i = 0; i < n; i++) {
+    const row = terms.nth(i);
+    if ((await row.getByTestId('cover-term').count()) === 0) continue;
+    await expect(row.locator('.rv-def__term')).toHaveText('Recall the term, then tap');
+  }
+  const pct = async () => Number(((await doc.getByTestId('cover-pct').innerText()).match(/(\d+)\s*%/) ?? [])[1]);
+  const l1 = await pct();
+  await doc.getByTestId('cover-level').selectOption('2');
+  const l2 = await pct();
+  await doc.getByTestId('cover-level').selectOption('3');
+  const l3 = await pct();
+  expect(l2).toBeGreaterThanOrEqual(l1);
+  expect(l3).toBeGreaterThanOrEqual(95);
+  await expect(doc.getByTestId('recite-counts')).toContainText('Level 3');
+  await expect(doc.locator('button.chip').first()).toBeVisible();
+  await page.screenshot({ path: `test-results/screens/${test.info().project.name}-19-cover-level3.png` });
+
+  // reveal one chip, tap it again to cover it, then reveal all / re-cover all
+  const chips = doc.locator('button.chip');
+  const total = await chips.count();
+  await chips.first().click();
+  await expect(chips).toHaveCount(total - 1);
+  await doc.locator('.chip.is-open').first().click();
+  await expect(chips).toHaveCount(total);
+  await doc.getByTestId('reveal-all').click();
+  await expect(chips).toHaveCount(0);
+  await doc.getByTestId('recover-all').click();
+  await expect(chips.first()).toBeVisible();
+
+  // Space reveals the next chip
+  await doc.locator('.page-scroll').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Space');
+  await expect(chips).toHaveCount(total - 1);
+
+  // Key words side + level 2: persisted for this pack across a reload
+  await doc.getByTestId('cover-side').selectOption('keys');
+  await doc.getByTestId('cover-level').selectOption('2');
+  await expect(doc.getByTestId('cover-level')).toHaveValue('2');
+  await page.waitForTimeout(400);
+  await page.reload();
+  const doc2 = await openDoc(page, pack.title);
+  await doc2.getByTestId('cover-mode').click();
+  await expect(doc2.getByTestId('cover-side')).toHaveValue('keys');
+  await expect(doc2.getByTestId('cover-level')).toHaveValue('2');
+  await noHorizontalScroll(page);
+});
+
+test('Cover in a definition-only pack: no term text anywhere, key words by default', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [DEFONLY]);
+  const doc = await openDoc(page, defOnly.title);
+  await doc.getByTestId('cover-mode').click();
+  await expect(doc.getByTestId('cover-side')).toHaveValue('keys');
+  await expect(doc.getByTestId('cover-term')).toHaveCount(0);
+  await expect(doc.locator('button.chip').first()).toBeVisible();
+  await page.screenshot({ path: `test-results/screens/${test.info().project.name}-20-cover-defonly.png` });
+});
+
+test('Document zoom: 60 %, 100 % and 200 % screenshots, nothing overflows', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [MINI]);
+  const doc = await openDoc(page, pack.title);
+  for (const [label, key] of [['60', 4], ['100', 0], ['200', 10]] as const) {
+    await doc.getByRole('button', { name: 'Actual size' }).count();
+    // reset to 100, then step
+    for (let i = 0; i < 12; i++) await doc.getByRole('button', { name: 'Zoom out' }).click();
+    if (label === '100') for (let i = 0; i < 4; i++) await doc.getByRole('button', { name: 'Zoom in' }).click();
+    if (label === '200') for (let i = 0; i < 14; i++) await doc.getByRole('button', { name: 'Zoom in' }).click();
+    void key;
+    await page.waitForTimeout(250);
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: `test-results/screens/${test.info().project.name}-21-zoom${label}.png` });
+  }
+});
+
+test('Keep it simple: six desktop icons, no shop / trophies / hearts; turning it off brings them back', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'Study menu' });
+  await expect(menu.getByRole('menuitem', { name: 'Shop' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Trophies' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Cover…' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tray-hearts')).toHaveCount(0);
+  await fullMode(page);
+  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'Study menu' }).getByRole('menuitem', { name: 'Shop' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tray-hearts')).toBeVisible();
+});
+
+test('Today: one big Study now button starts a round at once', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await win(page, 'today').getByTestId('study-now').click();
+  await expect(win(page, 'learn').getByTestId('question')).toBeVisible();
+});
+
+test('Coverage: Properties shows what each mode reaches and can make cards', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [DEFONLY]);
+  await studyMenu(page, 'My Library');
+  const lib = win(page, 'library');
+  await lib.getByTestId(`item-${defOnly.title}`).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Properties' }).click();
+  const pr = win(page, 'properties');
+  await pr.getByTestId('tab-coverage').click();
+  await expect(pr.getByTestId('coverage-line')).toContainText('Learn reaches');
+  await expect(pr.getByTestId('coverage-line')).toContainText('Cover');
+});

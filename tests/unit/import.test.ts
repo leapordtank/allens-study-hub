@@ -44,12 +44,38 @@ describe('reviewpack validation', () => {
     expect(validateReviewPack(null).ok).toBe(false);
   });
   it('gives a friendly message for a newer version', () => {
-    const r = validateReviewPack({ ...mini, version: 2 });
+    const r = validateReviewPack({ ...mini, version: 3 });
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.newer).toBe(true);
       expect(r.error).toMatch(/newer make-reviewer/);
     }
+  });
+  it('version 2: accepted; a card may have no term when it has green words; caption and alt are separate', () => {
+    const r = validateReviewPack({
+      ...mini,
+      version: 2,
+      studyStyle: 'defonly',
+      lessons: [{ id: 'L1', title: 'A', keyTerms: [], blocks: [{ type: 'image', src: 'i1', width: 200, caption: 'Mapa', alt: 'Mapa ng Cebu' }] }],
+      cards: [
+        { lesson: 'L1', kind: 'D', term: '', prompt: 'Lihim na samahang itinatag noong 1892.', highlights: ['1892'] },
+        { lesson: 'L1', kind: 'D', term: '', prompt: 'Walang green words dito.' },
+      ],
+      images: { i1: 'data:image/png;base64,AAAA' },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.pack.version).toBe(2);
+    expect(r.pack.studyStyle).toBe('defonly');
+    expect(r.pack.cards).toHaveLength(1);
+    expect(r.pack.cards[0].highlights).toEqual(['1892']);
+    expect(r.warnings.join(' ')).toMatch(/no term and no green words/);
+    expect(r.pack.lessons[0].blocks[0]).toMatchObject({ type: 'image', caption: 'Mapa', alt: 'Mapa ng Cebu' });
+  });
+  it('version 1: an old alt is the visible caption', () => {
+    const r = validateReviewPack({ ...mini, lessons: [{ id: 'L1', title: 'A', keyTerms: [], blocks: [{ type: 'image', src: 'i1', width: 200, alt: 'Watawat' }] }], images: { i1: 'x' } });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.pack.lessons[0].blocks[0]).toMatchObject({ caption: 'Watawat', alt: 'Watawat' });
   });
   it('ignores unknown top-level fields, keeps unknown blocks, repairs missing ids', () => {
     const v = JSON.parse(raw);

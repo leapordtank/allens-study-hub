@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { MINI, isPhone, boot, importFiles, pack, playRound, setRewards, studyMenu, win } from './helpers';
+import { MINI, isPhone, boot, fullMode, importFiles, pack, playRound, setRewards, studyMenu, win } from './helpers';
 
 async function startLearn(page: import('@playwright/test').Page, style: 'mixed' | 'mc' | 'type' | 'flash' = 'mixed', oneLesson = false): Promise<void> {
   await studyMenu(page, 'Learn…');
@@ -14,6 +14,7 @@ async function startLearn(page: import('@playwright/test').Page, style: 'mixed' 
 
 test('4. Learn (Mixed): finish a round with one miss; Forgotten returns; hearts, XP, coins; complete screen; switch styles', async ({ page }) => {
   await boot(page);
+  await fullMode(page);
   await importFiles(page, [MINI]);
   await startLearn(page, 'mixed', true);
   const w = win(page, 'learn');
@@ -49,6 +50,7 @@ test('4. Learn (Mixed): finish a round with one miss; Forgotten returns; hearts,
 
 test('5. out of hearts: dialog, break timer in the tray, Flashcards-only still works', async ({ page }) => {
   await boot(page);
+  await fullMode(page);
   await importFiles(page, [MINI]);
   await setRewards(page, { hearts: 1, superHearts: 0 });
   await page.reload();

@@ -2,7 +2,7 @@
 // using the real samples/*.reviewpack.json when present, otherwise the mini fixture.
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readdirSync } from 'node:fs';
-import { MINI, minimizeAll, boot, importFiles, isPhone, noHorizontalScroll, playRound, studyMenu, win } from './helpers';
+import { MINI, fullMode, minimizeAll, boot, importFiles, isPhone, noHorizontalScroll, playRound, studyMenu, win } from './helpers';
 
 const samples = existsSync('samples') ? readdirSync('samples').filter((f) => f.endsWith('.reviewpack.json')) : [];
 const files = samples.length ? samples.map((f) => `samples/${f}`) : [MINI];
@@ -53,11 +53,12 @@ test(`screenshots (${samples.length ? 'real samples' : 'mini fixture'})`, async 
   await shot(page, p, '06-timer');
   await studyMenu(page, 'Today');
   await shot(page, p, '07-today');
-  // v3 screens
+  // v3 screens (Trophies is hidden by Keep it simple)
+  await fullMode(page);
   await studyMenu(page, 'Trophies');
   await expect(win(page, 'trophy').getByTestId('level')).toBeVisible();
   await shot(page, p, '09-trophies');
-  await studyMenu(page, 'Pack Studio');
+  await studyMenu(page, 'Pack Studio (advanced)');
   await win(page, 'studio').getByRole('option').first().click();
   await expect(win(page, 'studio').getByTestId('studio')).toBeVisible();
   await shot(page, p, '10-studio');

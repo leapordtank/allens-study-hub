@@ -102,7 +102,7 @@ export function Library(): ReactElement {
     return [
     { label: 'New Folder', keys: 'Ctrl+Shift+N', icon: 'folder', onClick: () => newFolder(folder) },
     { label: 'Import files…', icon: 'import', onClick: () => open('import', { folderId: folder }) },
-    { label: 'New pack…', icon: 'pack', onClick: () => void import('../PackStudio/NewPack').then((m) => m.newPackDialog()) },
+    { label: 'Quick Add…', icon: 'pack', onClick: () => open('quickadd') },
     { sep: true },
     { label: 'Open', keys: 'Enter', disabled: !one, onClick: () => one && openIt(one) },
     ...(one && one.kind !== 'folder'

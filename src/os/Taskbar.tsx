@@ -26,6 +26,7 @@ export function studyMenuItems(simple = false): MenuItem[] {
     { label: 'Quick Add', icon: 'studio', onClick: () => open('quickadd'), testId: 'menu-newpack' },
     { sep: true },
     { label: 'Import files…', icon: 'import', onClick: () => open('import') },
+    { label: 'Recycle Bin', icon: 'binEmpty', onClick: () => open('bin') },
     { label: 'Backup & Sync…', icon: 'backup', onClick: () => open('backup') },
     { label: 'Control Panel', icon: 'control', onClick: () => open('control') },
     { label: 'Help', icon: 'help', onClick: () => open('help') },

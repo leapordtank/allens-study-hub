@@ -86,7 +86,7 @@ function cleanBlockInner(b: Record<string, unknown>, w: string[]): Block {
 export function validateReviewPack(v: unknown): PackResult {
   if (!isObj(v) || v.format !== 'reviewpack') return { ok: false, error: "This isn't a review pack file." };
   const version = Number(v.version);
-  if (version > 1)
+  if (version > 2)
     return { ok: false, newer: true, error: 'This pack was made by a newer make-reviewer. Update Study Hub (reload the app while online) and try again.' };
   const warnings: string[] = [];
   const lessonsIn = Array.isArray(v.lessons) ? v.lessons.filter(isObj) : [];
