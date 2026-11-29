@@ -69,8 +69,7 @@
 *::after {
   box-sizing: border-box;
 }
-html,
-body {
+html {
   margin: 0;
   height: 100%;
   overflow: hidden;
@@ -78,6 +77,11 @@ body {
   text-size-adjust: 100%;
 }
 body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   background: var(--desktop);
   color: var(--text);
   font-family: var(--chrome-font);
@@ -131,12 +135,14 @@ svg.px {
   user-select: none;
   text-decoration: none;
 }
-.btn:active:not(:disabled),
 .btn[aria-pressed='true'] {
   box-shadow: var(--sunken);
 }
-.btn:active:not(:disabled) > *,
 .btn:active:not(:disabled) {
+  box-shadow: var(--sunken);
+  padding: 4px 9px 2px 11px;
+}
+.btn:active:not(:disabled) > * {
   padding: 4px 9px 2px 11px;
 }
 .btn:focus-visible {
@@ -175,9 +181,7 @@ svg.px {
 }
 
 /* ---------- fields ---------- */
-.field,
-.select,
-.textarea {
+.field {
   min-height: var(--btn-h);
   padding: 3px 4px;
   background: var(--field);
@@ -188,8 +192,15 @@ svg.px {
   min-width: 0;
 }
 .select {
+  min-height: var(--btn-h);
+  background: var(--field);
+  color: var(--field-text);
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--field-sunken);
+  min-width: 0;
   appearance: none;
-  padding-right: 22px;
+  padding: 3px 22px 3px 4px;
   background-image: linear-gradient(var(--face), var(--face));
   background-size: 17px calc(100% - 4px);
   background-position: right 2px center;
@@ -226,6 +237,13 @@ svg.px {
   pointer-events: none;
 }
 .textarea {
+  min-height: var(--btn-h);
+  background: var(--field);
+  color: var(--field-text);
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--field-sunken);
+  min-width: 0;
   resize: vertical;
   font-family: var(--read-font);
   font-size: var(--read-size);

@@ -2,7 +2,7 @@
 import type { Block, Card, ReviewPack, StudyMode } from '../types';
 import { blocksText, linkCard } from './blocks';
 
-export const excludes = (x: { exclude?: StudyMode[] } | undefined, mode: StudyMode): boolean => !!x?.exclude?.includes(mode);
+const excludes = (x: { exclude?: StudyMode[] } | undefined, mode: StudyMode): boolean => !!x?.exclude?.includes(mode);
 
 /** Card ids that a mode leaves out: excluded cards, and cards linked to excluded defs rows / blocks. */
 export function excludedCardIds(pack: ReviewPack, mode: StudyMode): Set<string> {

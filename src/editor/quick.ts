@@ -83,7 +83,7 @@ export function splitDef(raw: string): { term: string; def: string } | null {
 }
 
 /** Rich text (Google Docs / Word) → the same plain lines, with **bold** kept and headings marked. */
-export function htmlToLines(html: string): string[] {
+function htmlToLines(html: string): string[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const out: string[] = [];
   const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TR', 'BLOCKQUOTE']);

@@ -700,7 +700,20 @@ export function RoundRunner({
         )}
         {fb && (
           // tap anywhere on the feedback to continue
-          <div onClick={() => nextTurn(roundRef.current)} style={{ cursor: 'pointer' }} data-testid="feedback-area">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Continue to the next question"
+            onClick={() => nextTurn(roundRef.current)}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                nextTurn(roundRef.current);
+              }
+            }}
+            style={{ cursor: 'pointer' }}
+            data-testid="feedback-area"
+          >
             <Feedback fb={fb} q={q} />
           </div>
         )}

@@ -476,6 +476,7 @@ export function QuickAdd(): ReactElement {
         { sep: true },
         { label: 'Open in Document window', onClick: async () => (await save(), packId && open('document', { id: packId })) },
         { label: 'Pack Studio (advanced)', onClick: async () => (await save(), packId && open('studio', { id: packId })) },
+        { label: 'Coverage (what each mode reaches)…', onClick: async () => (await save(), packId && open('properties', { id: packId, tab: 'coverage' })) },
         { label: 'Card Editor', onClick: async () => (await save(), packId && open('cardeditor', { packId })) },
       ],
       'More',

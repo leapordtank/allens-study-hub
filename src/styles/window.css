@@ -38,8 +38,6 @@
 /* keeps white title text readable where the gradient gets light */
 .titlebar__text {
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.85), 1px 1px 1px rgba(0, 0, 0, 0.6);
-}
-.titlebar__text {
   flex: 1;
   min-width: 0;
   overflow: hidden;

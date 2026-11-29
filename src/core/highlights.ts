@@ -37,7 +37,7 @@ export function autoPicks(card: Pick<Card, 'term' | 'prompt'>, boldWords: string
 }
 
 /** The definition highlights (everything except the term). */
-export function defHighlights(card: Pick<Card, 'term'>, hl: string[]): string[] {
+function defHighlights(card: Pick<Card, 'term'>, hl: string[]): string[] {
   const t = normalize(stripMarkup(card.term));
   return hl.filter((h) => normalize(h) !== t);
 }
@@ -122,7 +122,7 @@ interface Tok {
 }
 
 /** Words of `text` with their character spans (a token like "Lam-ang" yields two words on one span). */
-export function wordSpans(text: string): Tok[] {
+function wordSpans(text: string): Tok[] {
   const out: Tok[] = [];
   for (const m of text.matchAll(WORD)) {
     const start = m.index ?? 0;

@@ -44,8 +44,6 @@ export interface WindowsRow {
   updatedAt: number;
 }
 
-export const ROOT = null;
-
 export class StudyDb extends Dexie {
   items!: Table<Item, string>;
   packs!: Table<PackRow, string>;
@@ -95,14 +93,14 @@ export class StudyDb extends Dexie {
 }
 
 /** v2 → v3: switch auto-advance off once (a note in Help explains it). Packs and progress are untouched. */
-export async function migrateV2(tx: Transaction): Promise<void> {
+async function migrateV2(tx: Transaction): Promise<void> {
   const settings = tx.table('settings');
   await settings.put({ key: 'autoAdvanceMs', value: 0, updatedAt: Date.now() });
   await settings.put({ key: 'autoAdvanceNoteSeen', value: false, updatedAt: Date.now() });
 }
 
 /** v1 → v2: every old pack becomes a Library item (at the root) + a pack row. Progress tables are kept. */
-export async function migrateV1(tx: Transaction): Promise<void> {
+async function migrateV1(tx: Transaction): Promise<void> {
   const packs = tx.table('packs');
   const items = tx.table('items');
   const old = (await packs.toArray()) as Record<string, unknown>[];

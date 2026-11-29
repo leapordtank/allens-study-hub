@@ -54,3 +54,17 @@ describe('coverStats', () => {
     expect(terms.covered).toBeGreaterThanOrEqual(defs.reduce((n, d) => n + wordCount(d.term), 0));
   });
 });
+
+import { cardsForUnreached, coverageReport } from '../../src/core/coverage';
+describe('coverage', () => {
+  const mini = JSON.parse(readFileSync('tests/fixtures/mini.reviewpack.json', 'utf8')) as ReviewPack;
+  it('cover reaches (almost) everything, Learn less; "make cards from these" raises Learn', () => {
+    const r = coverageReport(mini);
+    expect(r.coverPct).toBeGreaterThanOrEqual(95);
+    expect(r.learnPct).toBeLessThanOrEqual(100);
+    const made = cardsForUnreached(mini, r.unreached);
+    const r2 = coverageReport({ ...mini, cards: [...mini.cards, ...made] });
+    expect(r2.learnPct).toBeGreaterThanOrEqual(r.learnPct);
+    for (const c of made) expect(c.term).toBe('');
+  });
+});

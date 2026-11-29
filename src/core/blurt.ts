@@ -98,7 +98,7 @@ function words(s: string): string[] {
   return cw.length ? cw : tokens(s);
 }
 
-export function matchFact(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card>): FactResult {
+function matchFact(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card>): FactResult {
   const has = (w: string) => blurtToks.some((b) => looseEq(b, w));
   if (fact.green?.length) {
     // definition only: each green word must be recalled (every one of its content words)

@@ -7,6 +7,7 @@ import { confirmBox, promptBox, toast } from '../../os/Dialog';
 import { pickFolder, folderTree } from '../shared/FolderPicker';
 import { fmtSize } from '../../db/backup';
 import { resetItem } from './actions';
+import { cardsForUnreached, coverageReport } from '../../core/coverage';
 
 const COLORS: [string, string][] = [
   ['', 'None'],
@@ -20,7 +21,7 @@ const COLORS: [string, string][] = [
 export function Properties(): ReactElement {
   const win = useWin();
   const id = win.props.id as string;
-  const [tab, setTab] = useState<'general' | 'exam' | 'lessons'>('general');
+  const [tab, setTab] = useState<'general' | 'exam' | 'lessons' | 'coverage'>((win.props.tab as 'general') || 'general');
   const data = useLive(async () => {
     const it = await repo.getItem(id);
     const row = await repo.getPackRow(id);
@@ -66,6 +67,9 @@ export function Properties(): ReactElement {
             </button>
             <button role="tab" className="tab" aria-selected={tab === 'lessons'} onClick={() => setTab('lessons')}>
               Lessons
+            </button>
+            <button role="tab" className="tab" aria-selected={tab === 'coverage'} onClick={() => setTab('coverage')} data-testid="tab-coverage">
+              Coverage
             </button>
           </>
         )}
@@ -122,6 +126,46 @@ export function Properties(): ReactElement {
                 </select>
               </>
             )}
+          </div>
+        )}
+        {tab === 'coverage' && data.row && (
+          <div className="stack" data-testid="coverage">
+            {(() => {
+              const r = coverageReport(data.row.data);
+              return (
+                <>
+                  <p style={{ margin: 0 }} data-testid="coverage-line">
+                    Learn reaches <strong>{r.learnPct} %</strong>, Blurt <strong>{r.blurtPct} %</strong>, Cover <strong>{r.coverPct} %</strong> of the words in this reviewer.
+                  </p>
+                  {r.unreached.length > 0 ? (
+                    <>
+                      <p className="muted" style={{ margin: 0 }}>These {r.unreached.length} parts are not in any quiz yet:</p>
+                      <ul style={{ margin: 0, paddingLeft: 18, maxHeight: 160, overflow: 'auto' }}>
+                        {r.unreached.slice(0, 20).map((u, i) => (
+                          <li key={i}>{u.text.slice(0, 90)}{u.text.length > 90 ? '…' : ''}</li>
+                        ))}
+                      </ul>
+                      <div className="row">
+                        <button
+                          className="btn btn--default"
+                          data-testid="coverage-make"
+                          onClick={async () => {
+                            const made = cardsForUnreached(data.row!.data, r.unreached);
+                            if (!made.length) return toast('Nothing to make cards from.');
+                            await repo.putPackData(id, { ...data.row!.data, cards: [...data.row!.data.cards, ...made] });
+                            toast(`Made ${made.length} card${made.length === 1 ? '' : 's'}.`);
+                          }}
+                        >
+                          Make cards from these
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <p style={{ margin: 0 }}>Every part of this reviewer is in a quiz. ✓</p>
+                  )}
+                </>
+              );
+            })()}
           </div>
         )}
         {tab === 'exam' && (

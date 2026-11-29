@@ -21,7 +21,7 @@ export function damerau(a: string, b: string): number {
 }
 
 /** Allowed typo distance for a word of this length. */
-export function allowance(len: number): number {
+function allowance(len: number): number {
   if (len <= 3) return 0;
   if (len <= 7) return 1;
   return 2;

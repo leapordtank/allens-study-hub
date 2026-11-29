@@ -31,11 +31,13 @@ async function readFile(f: File): Promise<Preview> {
       case 'reviewpack': {
         const r = validateReviewPack(d.json);
         if (!r.ok) return { kind: 'error', fileName: f.name, message: r.error };
-        return { kind: 'pack', fileName: f.name, pack: r.pack, warnings: r.warnings, exists: await repo.packExists(r.pack.id), source: 'reviewpack' };
+        const m = await repo.findPackMatch(r.pack);
+        return { kind: 'pack', fileName: f.name, pack: m ? { ...r.pack, id: m } : r.pack, warnings: r.warnings, exists: !!m, source: 'reviewpack' };
       }
       case 'docx': {
         const { pack, warnings } = await importDocx(buf, f.name);
-        return { kind: 'pack', fileName: f.name, pack, warnings, exists: await repo.packExists(pack.id), source: 'docx', file: f };
+        const m = await repo.findPackMatch(pack);
+        return { kind: 'pack', fileName: f.name, pack: m ? { ...pack, id: m } : pack, warnings, exists: !!m, source: 'docx', file: f };
       }
       case 'tsv':
       case 'csv': {
@@ -148,12 +150,16 @@ function PackPreview({ p, items, folder, setFolder, onDone }: { p: Extract<Previ
 }
 
 function CardsPreview({ p, items, folder, setFolder, onDone }: { p: Extract<Preview, { kind: 'cards' }>; items: Item[]; folder: string | null; setFolder: (f: string | null) => void; onDone: (id?: string) => void }): ReactElement {
-  const packs = useLive(async () => (await repo.allPacks()).filter((x) => x.kind !== 'flashcards'), []);
+  const packs = useLive(async () => repo.allPacks(), []);
   const [target, setTarget] = useState<string>('');
   const [assign, setAssign] = useState<string[]>([]);
   const pack: PackRecord | undefined = packs?.find((x) => x.id === target);
   useEffect(() => {
-    if (packs && target === '') setTarget(packs[0]?.id ?? 'new');
+    // a re-imported set goes back into the set of the same name; anything else starts a new set (never "add 0 cards")
+    if (packs && target === '') {
+      const nm = p.fileName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().toLowerCase();
+      setTarget(packs.find((x) => x.title.trim().toLowerCase() === nm)?.id ?? 'new');
+    }
   }, [packs, target]);
   useEffect(() => {
     if (pack) setAssign(autoAssign(p.raw, pack.data.lessons));

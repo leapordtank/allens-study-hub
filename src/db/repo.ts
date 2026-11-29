@@ -23,7 +23,7 @@ export function changed(): void {
   listeners.forEach((l) => l());
 }
 
-export const PACK_KINDS: ItemKind[] = ['pack', 'document', 'flashcards'];
+const PACK_KINDS: ItemKind[] = ['pack', 'document', 'flashcards'];
 export const BIN_DAYS = 30;
 
 // ---- items / library ----
@@ -168,7 +168,7 @@ export async function autoPurge(now = Date.now()): Promise<number> {
 }
 
 // ---- packs ----
-export async function freeId(id: string): Promise<string> {
+async function freeId(id: string): Promise<string> {
   if (!(await db.items.get(id))) return id;
   for (let n = 2; ; n++) {
     const cand = `${id}-${n}`;
@@ -231,7 +231,7 @@ export async function putPackData(id: string, data: ReviewPack): Promise<void> {
 }
 
 /** Card edits are layered over the imported pack data. */
-export function applyEdits(data: ReviewPack, edits: CardEdit[]): ReviewPack {
+function applyEdits(data: ReviewPack, edits: CardEdit[]): ReviewPack {
   if (!edits.length) return data;
   const by = new Map(edits.map((e) => [e.cardId, e]));
   return {
@@ -275,7 +275,15 @@ export async function allPacks(): Promise<PackRecord[]> {
   return out;
 }
 
-export async function packExists(id: string): Promise<boolean> {
+/** The id of the pack this one should update: same id, or the same name (a re-imported Word file). */
+export async function findPackMatch(p: { id: string; title: string }): Promise<string | undefined> {
+  if (await packExists(p.id)) return p.id;
+  const name = p.title.trim().toLowerCase();
+  const hit = (await liveItems()).find((i) => PACK_KINDS.includes(i.kind) && i.name.trim().toLowerCase() === name);
+  return hit?.id;
+}
+
+async function packExists(id: string): Promise<boolean> {
   const it = await db.items.get(id);
   return !!it && !it.deletedAt;
 }
@@ -424,7 +432,7 @@ export async function putStates(states: CardState[]): Promise<void> {
   changed();
 }
 
-export async function makeCardsDueToday(packId: string, cardIds: string[]): Promise<void> {
+async function makeCardsDueToday(packId: string, cardIds: string[]): Promise<void> {
   const today = localDate();
   const map = await statesFor(packId);
   await putStates(cardIds.map((id) => makeDueToday(map.get(id) ?? newState(packId, id, today), today)));
@@ -439,17 +447,17 @@ export async function addLogs(entries: Omit<LogEntry, 'id'>[]): Promise<void> {
 export const logsSince = (ts: number): Promise<LogEntry[]> => db.logs.where('ts').aboveOrEqual(ts).toArray();
 
 // ---- lesson states ----
-export function emptyLessonState(packId: string, lessonId: string): LessonState {
+function emptyLessonState(packId: string, lessonId: string): LessonState {
   return { packId, lessonId, blurtHistory: [], reciteMissed: [], updatedAt: 0 };
 }
 export async function lessonStatesFor(packId: string): Promise<Map<string, LessonState>> {
   const rows = await db.lessonStates.where('packId').equals(packId).toArray();
   return new Map(rows.map((r) => [r.lessonId, r]));
 }
-export async function getLessonState(packId: string, lessonId: string): Promise<LessonState> {
+async function getLessonState(packId: string, lessonId: string): Promise<LessonState> {
   return (await db.lessonStates.get([packId, lessonId])) ?? emptyLessonState(packId, lessonId);
 }
-export async function putLessonState(ls: LessonState): Promise<void> {
+async function putLessonState(ls: LessonState): Promise<void> {
   await db.lessonStates.put({ ...ls, updatedAt: Date.now() });
   changed();
 }
@@ -585,7 +593,7 @@ export async function wipeAll(): Promise<void> {
 export type { FocusLog, WinState };
 
 // ---- v3: quests, achievements, card id carry-over ----
-import { addXp, checkAchievements, isComeback, levelInfo, questProgress, type AchievementDef, type QuestDef, type QuestKind } from '../core/gamify';
+import { checkAchievements, isComeback, levelInfo, questProgress, type AchievementDef, type QuestDef, type QuestKind } from '../core/gamify';
 
 type GameListener = (e: { quests: QuestDef[]; achievements: AchievementDef[]; levelUp?: number }) => void;
 const gameListeners = new Set<GameListener>();
@@ -607,15 +615,6 @@ export async function questEvent(kind: QuestKind, n = 1): Promise<void> {
   const lv0 = levelInfo(before.xpTotal).level;
   const lv1 = levelInfo(rewards.xpTotal).level;
   emitGame({ quests: finished, achievements: [], levelUp: lv1 > lv0 ? lv1 : undefined });
-}
-
-/** Add XP earned outside Learn rounds (speed runs). */
-export async function earnXp(xp: number): Promise<void> {
-  const before = await getRewards();
-  const after = addXp(before, xp, localDate());
-  await putRewards(after);
-  const lv1 = levelInfo(after.xpTotal).level;
-  emitGame({ quests: [], achievements: [], levelUp: lv1 > levelInfo(before.xpTotal).level ? lv1 : undefined });
 }
 
 /** After a Learn round: round counters, quests (typed / perfect / mastered), achievements, level-up. */

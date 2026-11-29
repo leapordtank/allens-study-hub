@@ -92,7 +92,7 @@ export function setStyle(r: Round, style: AnswerStyle): Round {
 }
 
 const RECOGNITION: QType[] = ['mc', 'tf', 'match'];
-export const isRecognition = (t: QType): boolean => RECOGNITION.includes(t);
+const isRecognition = (t: QType): boolean => RECOGNITION.includes(t);
 
 /** Question type for this card, from the answer style and the card's stage. */
 export function pickType(r: Round, rc: RoundCard, answer: string, rng: Rng = Math.random): QType {

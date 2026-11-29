@@ -18,6 +18,26 @@ import {
 } from 'docx';
 import type { Block, ReviewPack } from '../types';
 import { parseMarkup, stripMarkup } from '../core/markup';
+import { blocksText, headingCount, linkCard } from '../core/blocks';
+import { findSpans } from '../core/highlights';
+
+/** Green words are written as bold so they come back as green words when the file is imported again. */
+function boldGreen(blocks: Block[], hl: string[]): Block[] {
+  if (!hl.length) return blocks;
+  return blocks.map((b) => {
+    if (b.type !== 'p' || /\*|__/.test(b.text)) return b; // already has its own markup
+    const plain = stripMarkup(b.text);
+    const spans = hl.flatMap((h) => findSpans(plain, h)).sort((x, y) => x[0] - y[0]);
+    let out = '';
+    let at = 0;
+    for (const [a, e] of spans) {
+      if (a < at) continue;
+      out += plain.slice(at, a) + '**' + plain.slice(a, e) + '**';
+      at = e;
+    }
+    return { ...b, text: out + plain.slice(at) };
+  });
+}
 
 const FONT = 'Calibri';
 const SIZE = 21; // 10.5 pt
@@ -66,11 +86,15 @@ function para(markup: string, opts: Partial<IParagraphOptions> = {}, extra: { bo
 
 function blocksToDocx(pack: ReviewPack, blocks: Block[], inCell = false): Out[] {
   const out: Out[] = [];
-  for (const b of blocks) {
+  for (const [bi, b] of blocks.entries()) {
     switch (b.type) {
-      case 'h2':
-        out.push(new Paragraph({ children: [new TextRun({ text: stripMarkup(b.text), bold: true, font: FONT, size: 22 })], spacing: { before: 120, after: 60 } }));
+      case 'h2': {
+        // a "how many" list keeps its count in the heading, so it is a counted list again after re-import
+        const nx = blocks[bi + 1];
+        const text = nx?.type === 'list' && nx.count && headingCount(b.text) === null ? `${stripMarkup(b.text)} (${nx.items.filter((i) => i.level === 0).length})` : stripMarkup(b.text);
+        out.push(new Paragraph({ children: [new TextRun({ text, bold: true, font: FONT, size: 22 })], spacing: { before: 120, after: 60 } }));
         break;
+      }
       case 'p':
         out.push(para(b.text));
         break;
@@ -97,7 +121,7 @@ function blocksToDocx(pack: ReviewPack, blocks: Block[], inCell = false): Out[] 
                 new TableRow({
                   children: [
                     new TableCell({ width: { size: 30, type: WidthType.PERCENTAGE }, children: [para(it.term, {}, { bold: true })] }),
-                    new TableCell({ width: { size: 70, type: WidthType.PERCENTAGE }, children: cellParas(pack, it.def) }),
+                    new TableCell({ width: { size: 70, type: WidthType.PERCENTAGE }, children: cellParas(pack, boldGreen(it.def, linkCard(it.term, blocksText(it.def), pack.cards)?.highlights ?? [])) }),
                   ],
                 }),
             ),
@@ -120,7 +144,7 @@ function blocksToDocx(pack: ReviewPack, blocks: Block[], inCell = false): Out[] 
       case 'image': {
         const r = imageRun(pack, b.src, b.width);
         if (r) out.push(new Paragraph({ children: [r], alignment: inCell ? undefined : AlignmentType.CENTER }));
-        if (b.alt) out.push(para(`*${b.alt}*`, { alignment: AlignmentType.CENTER }));
+        if (b.caption) out.push(para(`*${b.caption}*`, { alignment: AlignmentType.CENTER }));
         break;
       }
       case 'side': {
@@ -174,7 +198,7 @@ export function buildDocx(pack: ReviewPack): Document {
   const children: Out[] = [
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: pack.title.toUpperCase(), bold: true, font: FONT, size: 32 })],
+      children: [new TextRun({ text: pack.title, allCaps: true, bold: true, font: FONT, size: 32 })],
       spacing: { after: 160 },
     }),
   ];

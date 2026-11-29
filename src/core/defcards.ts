@@ -58,7 +58,7 @@ function blankOf(card: Card, h: string, n: number): Blank {
   return { n, answer: h, alts: isTerm ? [...(card.alts ?? []), ...answerVariants(card.term)] : undefined };
 }
 
-export function termIsHighlight(card: Card, hl: string[]): boolean {
+function termIsHighlight(card: Card, hl: string[]): boolean {
   const t = stripMarkup(card.term);
   const bare = t.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
   return hl.some((h) => same(h, t) || same(h, bare));
@@ -121,7 +121,7 @@ function shuffle<T>(a: T[], rng: Rng): T[] {
 const words = (s: string) => normalize(s).split(' ').filter(Boolean).length;
 
 /** Distractors: other cards' highlights from the same lesson first, similar length and word count. */
-export function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, n = 3, avoid: string[] = []): string[] {
+function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, n = 3, avoid: string[] = []): string[] {
   const bad = new Set([...answerVariants(answer.answer, answer.alts), ...avoid].map(normalize));
   const tooClose = (v: string) => {
     const nv = normalize(v);

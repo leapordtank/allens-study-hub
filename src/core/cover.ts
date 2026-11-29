@@ -84,7 +84,7 @@ export function segmentText(markup: string, o: TextOpts): Seg[] {
 }
 
 /** The term plus the card's alts: every spelling that must be blanked inside the definition. */
-export const termVariants = (term: string, alts: string[] = []): string[] => [...new Set([...answerVariants(term, alts)])].filter(Boolean);
+const termVariants = (term: string, alts: string[] = []): string[] => [...new Set([...answerVariants(term, alts)])].filter(Boolean);
 
 /** How a definition's text is covered for each Cover side. null = shown as it is. */
 export function defTextOpts(side: CoverSide, level: CoverLevel, term: string, card?: Card, greens: string[] = []): TextOpts | null {

@@ -20,7 +20,7 @@ export const PRESETS: Record<Exclude<PresetId, 'custom' | 'flow'>, Lengths & { n
 export const FLOW_DESC = 'Work until focus fades, then press Break. The break scales with your work (Smits et al. 2025).';
 export const CUSTOM_DESC = 'Your own lengths.';
 
-export const DEFAULT_CUSTOM: Lengths = { focus: 30, short: 5, long: 15, every: 4 };
+const DEFAULT_CUSTOM: Lengths = { focus: 30, short: 5, long: 15, every: 4 };
 
 export interface TimerState {
   preset: PresetId;
@@ -46,7 +46,7 @@ export function lengthsOf(s: Pick<TimerState, 'preset' | 'custom'>): Lengths {
   return PRESETS[s.preset];
 }
 
-export function clampCustom(c: Lengths): Lengths {
+function clampCustom(c: Lengths): Lengths {
   const cl = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
   return { focus: cl(c.focus, 1, 120), short: cl(c.short, 1, 30), long: cl(c.long, 5, 60), every: cl(c.every, 2, 8) };
 }
@@ -60,7 +60,7 @@ export function flowBreakMinutes(workMs: number): number {
   return 15;
 }
 
-export function elapsed(s: TimerState, now: number): number {
+function elapsed(s: TimerState, now: number): number {
   if (s.startedAt === null) return 0;
   return Math.max(0, (s.pausedAt ?? now) - s.startedAt);
 }
@@ -107,7 +107,7 @@ export function setPreset(s: TimerState, preset: PresetId, custom?: Lengths): Ti
 }
 
 /** What comes after `phase`, and the new cycle count. */
-export function nextPhase(s: TimerState): { phase: Phase; cycle: number } {
+function nextPhase(s: TimerState): { phase: Phase; cycle: number } {
   const L = lengthsOf(s);
   if (s.phase === 'focus') {
     const cycle = s.cycle + 1;
@@ -191,4 +191,3 @@ export const BREAK_TIPS = [
   'Look out the window at something far away.',
   'Walk around the room.',
 ];
-export const SCREEN_NOTE = 'If you can, give your eyes a rest from your phone too. Breaks away from screens tend to refresh you more.';

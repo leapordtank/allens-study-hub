@@ -362,6 +362,8 @@ export function PackStudio(): ReactElement {
               <label>Width (px):</label>
               <input className="field" type="number" min={40} max={900} value={selBlock.width} onChange={(e) => updateBlock(sel.block!, { ...selBlock, width: Number(e.target.value) || 300 })} />
               <label>Caption:</label>
+              <input className="field" value={selBlock.caption ?? ''} onChange={(e) => updateBlock(sel.block!, { ...selBlock, caption: e.target.value || undefined })} />
+              <label>Description (for screen readers):</label>
               <input className="field" value={selBlock.alt ?? ''} onChange={(e) => updateBlock(sel.block!, { ...selBlock, alt: e.target.value || undefined })} />
             </div>
           )}

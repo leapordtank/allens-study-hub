@@ -133,12 +133,22 @@ describe('docx export', () => {
   it('opens in the docx importer and round-trips its block types', async () => {
     const buf = await Packer.toBuffer(buildDocx(mini));
     const { pack } = await importDocx(new Uint8Array(buf), 'mini.docx');
-    expect(pack.title).toBe(mini.title.toUpperCase());
+    // the title keeps its case (the house style shows it in capitals, but the text is as written)
+    expect(pack.title).toBe(mini.title);
     expect(pack.lessons.map((l) => l.title)).toEqual(mini.lessons.map((l) => l.title));
     expect(pack.lessons[0].keyTerms).toEqual(mini.lessons[0].keyTerms);
     const types = new Set(pack.lessons.flatMap((l) => l.blocks.map((b) => b.type)));
     for (const t of ['h2', 'p', 'note', 'list', 'defs', 'table', 'image', 'side']) expect(types.has(t as Block['type']), t).toBe(true);
     // every defs row comes back as a D card
     expect(pack.cards.map((c) => c.term)).toEqual(expect.arrayContaining(['Katipunan (KKK)', 'Tejeros Convention (1897)', 'Tanaga']));
+  });
+  it('green words are written as bold and come back as green words', async () => {
+    const p = JSON.parse(JSON.stringify(mini)) as typeof mini;
+    const c = p.cards.find((x) => x.term.startsWith('Katipunan'))!;
+    c.highlights = ['Espanya'];
+    const { pack } = await importDocx(new Uint8Array(await Packer.toBuffer(buildDocx(p))), 'mini.docx');
+    const defs = pack.lessons[0].blocks.find((b) => b.type === 'defs') as Extract<Block, { type: 'defs' }>;
+    const text = JSON.stringify(defs.items[0].def);
+    expect(text).toContain('**Espanya**');
   });
 });

@@ -1,7 +1,7 @@
 // Grading typed answers: forgiving short-answer check and idea-unit check for long answers.
 import type { Card } from '../types';
 import { damerau, fuzzyEq } from './fuzzy';
-import { dropLeading, normalize, tokens } from './normalize';
+import { dropLeading, tokens } from './normalize';
 import { stripMarkup } from './markup';
 import { gradeIdeaUnits, type IdeaUnitResult } from './ideaUnits';
 
@@ -71,13 +71,4 @@ export interface LongResult extends IdeaUnitResult {
 export function gradeLong(answer: string, expectedText: string): LongResult {
   const expected = stripMarkup(expectedText);
   return { ...gradeIdeaUnits(answer, expected), expected };
-}
-
-/** Short prompts (≤ 5 words) are graded like terms even in "Answer with: Definition" mode. */
-export function isShortText(s: string): boolean {
-  return tokens(stripMarkup(s)).length <= 5;
-}
-
-export function sameText(a: string, b: string): boolean {
-  return normalize(stripMarkup(a)) === normalize(stripMarkup(b));
 }

@@ -128,7 +128,6 @@
   min-width: 100%;
   font-size: 0.94em;
 }
-.rv-table th,
 .rv-table td {
   border: 1px solid var(--rule);
   padding: 0.3em 0.45em;
@@ -137,6 +136,11 @@
   min-width: 5.5em;
 }
 .rv-table th {
+  border: 1px solid var(--rule);
+  padding: 0.3em 0.45em;
+  vertical-align: top;
+  text-align: left;
+  min-width: 5.5em;
   background: var(--rule);
   font-weight: 700;
 }

@@ -37,7 +37,7 @@ export function lessonText(l: Lesson): string {
 }
 
 /** Visit every block (depth-first, including nested ones). */
-export function walkBlocks(blocks: Block[], fn: (b: Block, path: number[]) => void, path: number[] = []): void {
+function walkBlocks(blocks: Block[], fn: (b: Block, path: number[]) => void, path: number[] = []): void {
   blocks.forEach((b, i) => {
     const p = [...path, i];
     fn(b, p);
@@ -59,7 +59,8 @@ export interface DefItemRef {
 export function linkCard(term: string, defText: string, cards: Card[]): Card | undefined {
   const nt = normalize(stripMarkup(term));
   const nd = normalize(defText);
-  return cards.find((c) => normalize(stripMarkup(c.term)) === nt) ?? cards.find((c) => nd && normalize(stripMarkup(c.prompt)) === nd);
+  // a definition without a term links by its text only (an empty term would match every term-less card)
+  return (nt ? cards.find((c) => normalize(stripMarkup(c.term)) === nt) : undefined) ?? cards.find((c) => nd && normalize(stripMarkup(c.prompt)) === nd);
 }
 
 export function lessonDefs(lesson: Lesson, cards: Card[]): DefItemRef[] {

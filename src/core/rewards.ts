@@ -3,7 +3,7 @@ import { addDays, daysBetween } from './dates';
 
 export const MAX_HEARTS = 15;
 export const HEART_REFILL_MS = 10 * 60 * 1000;
-export const STREAK_MIN_QUESTIONS = 10;
+const STREAK_MIN_QUESTIONS = 10;
 
 export interface Rewards {
   xpTotal: number;
@@ -118,17 +118,13 @@ export function loseHeart(r: Rewards, cause: HeartCause, now: number): { rewards
   return { rewards: next, lost, out: isOut(next) };
 }
 
-export function isOut(r: Rewards): boolean {
+function isOut(r: Rewards): boolean {
   return r.hearts <= 0 && r.superHearts <= 0;
 }
 
 /** One rule everywhere: hearts start at 15 and refill +1 every 10 minutes (max 15). When the break after running out ends you get back to at least 5. */
 export function breakRefill(r: Rewards, now: number): Rewards {
   return { ...r, hearts: Math.max(r.hearts, 5), heartsUpdatedAt: now, updatedAt: now };
-}
-
-export function addXpCoins(r: Rewards, xp: number, coins: number, now: number): Rewards {
-  return { ...r, xpTotal: r.xpTotal + xp, coins: r.coins + coins, updatedAt: now };
 }
 
 // ---------- streak ----------
@@ -143,7 +139,7 @@ export function countQuestion(r: Rewards, today: string, n = 1, now = Date.now()
 }
 
 /** Consecutive counted days ending today (or yesterday, so it isn't "lost" before he studies). */
-export function streakLength(days: string[], today: string): number {
+function streakLength(days: string[], today: string): number {
   const set = new Set(days);
   let d = set.has(today) ? today : addDays(today, -1);
   let n = 0;
@@ -154,7 +150,7 @@ export function streakLength(days: string[], today: string): number {
   return n;
 }
 
-export function withStreak(r: Rewards, today: string): Rewards {
+function withStreak(r: Rewards, today: string): Rewards {
   const streak = streakLength(r.streakDays, today);
   return { ...r, streak, bestStreak: Math.max(r.bestStreak, streak) };
 }
