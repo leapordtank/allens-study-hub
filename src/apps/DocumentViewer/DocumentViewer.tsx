@@ -25,6 +25,43 @@ export function DocumentViewer(): ReactElement {
   const [marks, setMarks] = useState<Record<string, DefMark>>({});
   const [round, setRound] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  // Ctrl + wheel and two-finger pinch zoom the document (same 60-200 % steps as the buttons)
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const clamp = (z: number) => Math.max(60, Math.min(200, Math.round(z)));
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom((z) => clamp(z - Math.sign(e.deltaY) * 10));
+    };
+    let d0 = 0;
+    let z0 = 100;
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const start = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        d0 = dist(e.touches);
+        setZoom((z) => ((z0 = z), z));
+      }
+    };
+    const move = (e: TouchEvent) => {
+      if (e.touches.length === 2 && d0) {
+        e.preventDefault();
+        setZoom(clamp((z0 * dist(e.touches)) / d0));
+      }
+    };
+    const end = () => (d0 = 0);
+    el.addEventListener('wheel', wheel, { passive: false });
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+    };
+  }, [!!data?.pack]);
   const findRef = useRef<HTMLInputElement>(null);
   const pack = data?.pack;
   const lessonFilter = win.props.lessonId as string | undefined;

@@ -77,6 +77,7 @@ export function PackStudio(): ReactElement {
     const data = latest.current;
     if (!id || !data) return;
     window.clearTimeout(timer.current);
+    timer.current = undefined;
     // Card text edits here change the card id: carry progress to the new id, and let the new text win
     for (const [oldId, newId] of idMap.current) if (oldId !== newId) await repo.carryCardId(id, oldId, newId);
     idMap.current.clear();
@@ -89,6 +90,21 @@ export function PackStudio(): ReactElement {
     setStatus('Saved ✓');
   }, [id, item]);
   useEffect(() => () => void save(), [save]);
+  // flush pending edits when the page is hidden or closed (the 2 s timer would otherwise lose them)
+  useEffect(() => {
+    const flush = () => {
+      if (timer.current) void save();
+    };
+    const vis = () => document.visibilityState === 'hidden' && flush();
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+      document.removeEventListener('visibilitychange', vis);
+    };
+  }, [save]);
 
   const commit = useCallback(
     (next: ReviewPack, opts: { history?: boolean } = {}) => {

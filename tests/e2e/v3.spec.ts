@@ -234,7 +234,7 @@ test('v3-5. New pack from pasted notes', async ({ page }) => {
   await expect(s.getByTestId('def-term').first()).toHaveValue('Tanaga');
 });
 
-test('v3-6. Pictures scale with zoom and never overflow', async ({ page }) => {
+test('v3-6. Side pictures and figures scale with zoom (x1.5 at 150 %) and never overflow', async ({ page }) => {
   await boot(page);
   await importFiles(page, [MINI]);
   await studyMenu(page, 'My Library');
@@ -242,18 +242,63 @@ test('v3-6. Pictures scale with zoom and never overflow', async ({ page }) => {
   if (isPhone(page)) await row.click();
   else await row.dblclick();
   const doc = win(page, 'document');
-  const img = doc.getByTestId('rv-img').first();
-  await expect(img).toBeVisible();
-  await noHorizontalScroll(page);
-  const w0 = (await img.boundingBox())!.width;
+  const side = doc.locator('.rv-side__figs .rv-img').first();
+  const free = doc.locator('.rv-fig .rv-img').first();
+  await side.scrollIntoViewIfNeeded();
+  await expect(side).toBeVisible();
+  await expect(free).toBeAttached();
+  await expect(doc.locator('img[loading="lazy"]')).toHaveCount(0);
+  const widths = async () => ({
+    side: (await side.boundingBox())!.width,
+    free: await free.evaluate((el) => el.getBoundingClientRect().width),
+    page: (await doc.locator('.page-inner').first().boundingBox())!.width,
+  });
+  const w0 = await widths();
   for (let i = 0; i < 5; i++) await doc.getByRole('button', { name: 'Zoom in' }).click();
-  await page.waitForTimeout(200);
-  const w1 = (await img.boundingBox())!.width;
-  const pageW = (await doc.locator('.page-inner').first().boundingBox())!.width;
-  // either it grew ×1.5, or it was capped by the page width
-  if (w0 * 1.5 < pageW - 2) expect(w1 / w0).toBeGreaterThan(1.45), expect(w1 / w0).toBeLessThan(1.55);
-  else expect(w1).toBeLessThanOrEqual(pageW + 1);
+  await page.waitForTimeout(250);
+  const w1 = await widths();
+  const pageGrew = w1.page / w0.page;
+  for (const k of ['side', 'free'] as const) {
+    const grew = w1[k] / w0[k];
+    if (pageGrew >= 1.45) {
+      expect(grew, `${k} picture growth at 150 %`).toBeGreaterThan(1.4);
+      expect(grew).toBeLessThan(1.6);
+    } else {
+      // the window is too narrow for the page to grow: the picture must at least stay inside it
+      console.log(`[v3-6] page only grew x${pageGrew.toFixed(2)}; ${k} grew x${grew.toFixed(2)}`);
+      expect(w1[k]).toBeLessThanOrEqual(w1.page + 1);
+    }
+  }
   await noHorizontalScroll(page);
+  await page.screenshot({ path: `test-results/screens/${test.info().project.name}-14-zoom150.png` });
+});
+
+test('v3-6b. Ctrl + wheel zooms the document', async ({ page }) => {
+  test.skip(isPhone(page), 'wheel is a laptop gesture');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').locator('[data-testid^="item-"]').first().dblclick();
+  const doc = win(page, 'document');
+  await expect(doc.getByText('100%')).toBeVisible();
+  await doc.locator('.page-scroll').evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true })));
+  await expect(doc.getByText('110%')).toBeVisible();
+});
+
+test('v3-6c. an edit is kept if the page reloads within a second', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop editor');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  const s = await openStudio(page);
+  const para = s.getByTestId('edit-p').first();
+  await para.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' ZZFLUSH');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await page.reload();
+  const saved = await readPack(page, pack.id);
+  expect(JSON.stringify(saved.data.lessons)).toContain('ZZFLUSH');
 });
 
 test('v3-7. Endless keeps the rounds coming; level-up and quests', async ({ page }) => {

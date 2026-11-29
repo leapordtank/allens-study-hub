@@ -21,19 +21,25 @@ const RC = createContext<Ctx | null>(null);
 const useRC = () => useContext(RC)!;
 
 /** Image widths are CSS px at 100%; in em they scale exactly with the reading zoom. */
+const natural = new Map<string, number>(); // src key → width / height, so a re-render reserves the space at once
+
 function Img({ id, width, onSize }: { id: string; width?: number; onSize?: (w: number) => void }): ReactElement | null {
   const { images, openImage } = useRC();
   const src = images[id];
   if (!src) return null;
+  const key = `${src.length}:${src.slice(-24)}`;
   return (
     <img
       className="rv-img"
       src={src}
       alt=""
-      loading="lazy"
-      decoding="async"
-      style={width ? { width: `calc(${width} / 16 * 1em)` } : undefined}
-      onLoad={(e) => onSize?.(e.currentTarget.naturalWidth)}
+      decoding="sync"
+      style={{ ...(width ? { width: `calc(${width} / 16 * 1em)` } : {}), ...(natural.has(key) ? { aspectRatio: String(natural.get(key)) } : {}) }}
+      onLoad={(e) => {
+        const im = e.currentTarget;
+        if (im.naturalHeight) natural.set(key, im.naturalWidth / im.naturalHeight);
+        onSize?.(im.naturalWidth);
+      }}
       onClick={() => openImage(src)}
       data-testid="rv-img"
     />
