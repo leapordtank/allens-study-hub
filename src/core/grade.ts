@@ -35,8 +35,17 @@ export interface ShortResult {
   expected: string;
 }
 
+/** Same number of words, each fuzzy-equal to a different expected word (any order). */
 function tokEq(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((w, i) => fuzzyEq(w, b[i]));
+  if (a.length !== b.length) return false;
+  if (a.every((w, i) => fuzzyEq(w, b[i]))) return true;
+  const left = [...b];
+  for (const w of a) {
+    const k = left.findIndex((x) => fuzzyEq(w, x));
+    if (k < 0) return false;
+    left.splice(k, 1);
+  }
+  return true;
 }
 
 export function gradeShort(answer: string, card: Pick<Card, 'term' | 'alts'>): ShortResult {

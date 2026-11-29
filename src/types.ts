@@ -57,6 +57,8 @@ export interface CardState {
   lastReviewed?: string; // YYYY-MM-DD
   lastLapse?: string; // YYYY-MM-DD
   introduced?: string; // YYYY-MM-DD the card left box 0
+  typedOnce?: boolean; // answered by typing at least once (needed to pass box 2 in multiple-choice-only mode)
+  forgottenAt?: string; // the "Forgotten" tag: missed on its first try in a round
   updatedAt: number;
 }
 
