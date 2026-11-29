@@ -1,7 +1,9 @@
 // Reviewer rendering in the make-reviewer house style, with optional Cover mode (Recite, R9).
 import { createContext, Fragment, useContext, useMemo, useState, type ReactElement } from 'react';
-import type { Block, Card, Lesson, ReviewPack } from '../../types';
+import type { Block, Card, CoverSide, Lesson, ReviewPack } from '../../types';
 import { Markup } from './Markup';
+import { segmentText, defTextOpts, type CoverLevel, type TextOpts } from '../../core/cover';
+import { stripMarkup } from '../../core/markup';
 import { headingCount, lessonDefs, type DefItemRef } from '../../core/blocks';
 import { open } from '../../os/wm';
 
@@ -16,6 +18,14 @@ interface Ctx {
   marks: Record<string, DefMark>;
   onMark?: (ref: DefItemRef, got: boolean) => void;
   openImage: (src: string) => void;
+  uncover: (k: string) => void;
+  side: CoverSide;
+  level: 1 | 2 | 3;
+  revealAll: boolean;
+  cards: Card[];
+  greensOf: (c: Card) => string[];
+  /** inside a definition: how its text is covered (undefined = the page default; null = shown as it is) */
+  defOpts?: TextOpts | null;
 }
 const RC = createContext<Ctx | null>(null);
 const useRC = () => useContext(RC)!;
@@ -23,7 +33,7 @@ const useRC = () => useContext(RC)!;
 /** Image widths are CSS px at 100%; in em they scale exactly with the reading zoom. */
 const natural = new Map<string, number>(); // src key → width / height, so a re-render reserves the space at once
 
-function Img({ id, width, onSize }: { id: string; width?: number; onSize?: (w: number) => void }): ReactElement | null {
+function Img({ id, width, alt, onSize }: { id: string; width?: number; alt?: string; onSize?: (w: number) => void }): ReactElement | null {
   const { images, openImage } = useRC();
   const src = images[id];
   if (!src) return null;
@@ -32,7 +42,7 @@ function Img({ id, width, onSize }: { id: string; width?: number; onSize?: (w: n
     <img
       className="rv-img"
       src={src}
-      alt=""
+      alt={alt ?? ''}
       decoding="sync"
       style={{ ...(width ? { width: `calc(${width} / 16 * 1em)` } : {}), ...(natural.has(key) ? { aspectRatio: String(natural.get(key)) } : {}) }}
       onLoad={(e) => {
@@ -43,6 +53,44 @@ function Img({ id, width, onSize }: { id: string; width?: number; onSize?: (w: n
       onClick={() => openImage(src)}
       data-testid="rv-img"
     />
+  );
+}
+
+/** A hidden word: same width as the word, tap to reveal; a revealed one can be tapped to cover it again. */
+function Chip({ k, text }: { k: string; text: string }): ReactElement {
+  const { revealed, reveal, uncover, revealAll } = useRC();
+  const open = revealAll || revealed.has(k);
+  if (open)
+    return (
+      <span
+        className="chip is-open"
+        role="button"
+        tabIndex={0}
+        title="Tap to cover again"
+        aria-label={`${text}. Tap to cover again`}
+        onClick={() => uncover(k)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), uncover(k))}
+      >
+        {text}
+      </span>
+    );
+  return (
+    <button className="chip" aria-label="Hidden word, tap to reveal" data-chip={k} onClick={() => reveal(k)}>
+      <span className="chip__txt">{text}</span>
+    </button>
+  );
+}
+
+function CoverText({ text, k, o }: { text: string; k: string; o?: TextOpts | null }): ReactElement {
+  const ctx = useRC();
+  const opts = o !== undefined ? o : ctx.defOpts !== undefined ? ctx.defOpts : { level: ctx.level as CoverLevel };
+  if (!ctx.cover || !opts) return <Markup text={text} />;
+  const segs = segmentText(text, opts);
+  if (!segs.some((x) => x.hide)) return <Markup text={text} />;
+  return (
+    <>
+      {segs.map((x, i) => (x.hide ? <Chip key={i} k={`${k}~${i}`} text={x.text} /> : <span key={i}>{x.text}</span>))}
+    </>
   );
 }
 
@@ -94,7 +142,7 @@ function CountedList({ items, k, count }: { items: { text: string; level: number
       <ul className="rv-list">
         {items.map((it, i) =>
           revealed.has(`${k}#${i}`) ? (
-            <ListItem key={i} it={it} />
+            <ListItem key={i} it={it} k={`${k}#${i}`} />
           ) : null,
         )}
       </ul>
@@ -107,31 +155,49 @@ function CountedList({ items, k, count }: { items: { text: string; level: number
   );
 }
 
-function ListItem({ it }: { it: { text: string; level: number } }): ReactElement {
+function ListItem({ it, k }: { it: { text: string; level: number }; k: string }): ReactElement {
   const numbered = /^([0-9]+|[a-zA-Z]|[ivxIVX]+)[.)]\s/.test(it.text);
   return (
     <li className={`lvl${Math.min(it.level, 2)}${numbered ? ' numbered' : ''}`}>
-      <Markup text={it.text} />
+      <CoverText text={it.text} k={k} />
     </li>
   );
 }
 
 function DefRow({ item, k }: { item: { term: string; def: Block[]; exclude?: string[] }; k: string }): ReactElement {
-  const { cover, revealed, reveal, defRefs, marks, onMark } = useRC();
+  const ctx = useRC();
+  const { cover, revealed, reveal, defRefs, marks, onMark, side, level, revealAll } = ctx;
   const ref = defRefs.get(item);
   const key = ref?.key ?? k;
-  const open = !cover || revealed.has(key) || !!item.exclude?.includes('recite');
+  const off = !!item.exclude?.includes('recite');
+  const card = ref?.cardId ? ctx.cards.find((c) => c.id === ref.cardId) : undefined;
+  const termless = !stripMarkup(item.term).trim();
+  const termHidden = cover && !off && !termless && (side === 'terms' || side === 'both') && !revealAll && !revealed.has(`${key}:t`);
+  const defHidden = cover && !off && (side === 'defs' || side === 'both') && !revealAll && !revealed.has(key);
   const mark = marks[key];
+  const opts = off ? null : defTextOpts(side, level, item.term, card, card ? ctx.greensOf(card) : []);
   return (
     <div className="rv-def">
       <div className="rv-def__term">
-        <Markup text={item.term} />
+        {termHidden ? (
+          <button className="cover" onClick={() => reveal(`${key}:t`)} aria-label="Recall the term, then tap to reveal it" data-testid="cover-term">
+            Recall the term, then tap
+          </button>
+        ) : (
+          <Markup text={item.term} />
+        )}
       </div>
       <div className="rv-def__def">
-        {open ? (
+        {defHidden ? (
+          <button className="cover" onClick={() => reveal(key)} aria-label={`Reveal definition of ${item.term}`}>
+            tap to reveal
+          </button>
+        ) : (
           <>
-            <Blocks blocks={item.def} keyPrefix={`${k}d`} />
-            {cover && ref && (
+            <RC.Provider value={{ ...ctx, defOpts: opts }}>
+              <Blocks blocks={item.def} keyPrefix={`${key}d`} />
+            </RC.Provider>
+            {cover && ref && !off && (
               <div className="gotmiss">
                 {mark ? (
                   <span className={mark === 'got' ? 'mark-got' : 'mark-miss'}>{mark === 'got' ? '✓ Got it' : '✗ Missed'}</span>
@@ -148,10 +214,6 @@ function DefRow({ item, k }: { item: { term: string; def: Block[]; exclude?: str
               </div>
             )}
           </>
-        ) : (
-          <button className="cover" onClick={() => reveal(key)} aria-label={`Reveal definition of ${item.term}`}>
-            tap to reveal
-          </button>
         )}
       </div>
     </div>
@@ -159,9 +221,10 @@ function DefRow({ item, k }: { item: { term: string; def: Block[]; exclude?: str
 }
 
 function TableView({ b, k }: { b: Extract<Block, { type: 'table' }>; k: string }): ReactElement {
-  const { cover, revealed, reveal } = useRC();
+  const { cover, revealed, reveal, revealAll: ctxAll } = useRC();
   // columns chosen in Pack Studio start covered
-  const [coveredCols, setCovered] = useState<Set<number>>(new Set(b.cover ?? []));
+  const { side } = useRC();
+  const [coveredCols, setCovered] = useState<Set<number>>(new Set(b.cover ?? (b.firstCol && side === 'terms' ? [0] : [])));
   const ncols = Math.max(b.head.length, ...b.rows.map((r) => r.length), 0);
   const toggle = (c: number) => {
     if (!cover) return;
@@ -207,7 +270,7 @@ function TableView({ b, k }: { b: Extract<Block, { type: 'table' }>; k: string }
             <tr key={ri}>
               {r.map((c, ci) => {
                 const ck = `${k}r${ri}c${ci}`;
-                const hidden = cover && coveredCols.has(ci) && !revealed.has(ck);
+                const hidden = cover && coveredCols.has(ci) && !revealed.has(ck) && !ctxAll;
                 return (
                   <td key={ci} className={b.firstCol && ci === 0 ? 'first' : undefined}>
                     {hidden ? (
@@ -236,14 +299,14 @@ function BlockView({ b, k, counted }: { b: Block; k: string; counted: number | n
     case 'p':
       return (
         <p>
-          <Markup text={b.text} />
+          <CoverText text={b.text} k={k} />
         </p>
       );
     case 'note':
       return (
         <p className="rv-note">
           <strong>* </strong>
-          <Markup text={b.text} />
+          <CoverText text={b.text} k={k} />
         </p>
       );
     case 'list':
@@ -251,7 +314,7 @@ function BlockView({ b, k, counted }: { b: Block; k: string; counted: number | n
       return (
         <ul className="rv-list">
           {b.items.map((it, i) => (
-            <ListItem key={i} it={it} />
+            <ListItem key={i} it={it} k={`${k}.${i}`} />
           ))}
         </ul>
       );
@@ -268,8 +331,8 @@ function BlockView({ b, k, counted }: { b: Block; k: string; counted: number | n
     case 'image':
       return (
         <figure className="rv-fig">
-          <Img id={b.src} width={b.width} />
-          {b.alt && <figcaption>{b.alt}</figcaption>}
+          <Img id={b.src} width={b.width} alt={b.alt ?? b.caption} />
+          {b.caption && <figcaption>{b.caption}</figcaption>}
         </figure>
       );
     case 'side':
@@ -306,9 +369,15 @@ export interface ReviewerProps {
   onMark?: (lesson: Lesson, ref: DefItemRef, got: boolean) => void;
   revealed?: Set<string>;
   onReveal?: (key: string) => void;
+  onUncover?: (key: string) => void;
+  side?: CoverSide;
+  level?: 1 | 2 | 3;
+  revealAll?: boolean;
+  /** green words per card (his Card Editor edits first); defaults to the cards' own */
+  greensOf?: (c: Card) => string[];
 }
 
-export function Reviewer({ pack, lessons, cover = false, marks = {}, onMark, revealed: rev, onReveal }: ReviewerProps): ReactElement {
+export function Reviewer({ pack, lessons, cover = false, marks = {}, onMark, revealed: rev, onReveal, onUncover, side = 'terms', level = 1, revealAll = false, greensOf }: ReviewerProps): ReactElement {
   const [own, setOwn] = useState<Set<string>>(new Set());
   const revealed = rev ?? own;
   const { defRefs, lessonOf } = useMemo(() => {
@@ -342,6 +411,12 @@ export function Reviewer({ pack, lessons, cover = false, marks = {}, onMark, rev
     cover,
     revealed,
     reveal: (k) => (onReveal ? onReveal(k) : setOwn((s) => new Set(s).add(k))),
+    uncover: (k) => (onUncover ? onUncover(k) : setOwn((s) => (s.delete(k), new Set(s)))),
+    side,
+    level,
+    revealAll,
+    cards: pack.cards as Card[],
+    greensOf: greensOf ?? ((c) => c.highlights ?? []),
     defRefs,
     marks,
     onMark: (ref, got) => {

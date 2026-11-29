@@ -17,7 +17,7 @@ export function studyMenuItems(): MenuItem[] {
     { label: 'My Library', icon: 'library', onClick: () => open('library') },
     { label: 'Learn…', icon: 'learn', onClick: () => open('learn') },
     { label: 'Blurt…', icon: 'blurt', onClick: () => open('blurt') },
-    { label: 'Recite…', icon: 'recite', onClick: () => open('library', { pick: 'recite' }) },
+    { label: 'Cover…', icon: 'recite', onClick: () => open('library', { pick: 'recite' }) },
     { label: 'Timer', icon: 'timer', onClick: () => open('timer') },
     { label: 'Search', icon: 'search', onClick: () => open('search') },
     { label: 'Shop', icon: 'shop', onClick: () => open('shop') },

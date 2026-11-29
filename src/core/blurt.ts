@@ -1,5 +1,7 @@
 // Offline free-recall checking (R8). Grades are only suggestions; she can change any of them.
-import type { Block, Card, Lesson, StudyMode } from '../types';
+import type { Block, Card, Lesson, StudyMode, StudyStyle } from '../types';
+import { defOnly, displayTitle } from './cardinfo';
+import { autoPicks, defaultHighlights } from './highlights';
 import { accepted } from './grade';
 import { looseEq } from './fuzzy';
 import { tokens } from './normalize';
@@ -15,10 +17,28 @@ export interface Fact {
   def: string;
   cardIds: string[];
   source: 'defs' | 'card' | 'table';
+  /** definition-only cards: the green words are what gets checked (the term is just a title) */
+  green?: string[];
 }
 
-export function buildFacts(lesson: Lesson, allCards: Card[]): Fact[] {
+export interface FactOpts {
+  /** the pack's study style: 'defonly' checks green words instead of the term */
+  style?: StudyStyle;
+  /** green words of a card (his edits first); defaults to the pack's / auto-picked ones */
+  hlOf?: (c: Card) => string[];
+}
+
+export function buildFacts(lesson: Lesson, allCards: Card[], opts: FactOpts = {}): Fact[] {
   const cards = allCards.filter((c) => c.lesson === lesson.id);
+  const style = opts.style ?? 'termdef';
+  const greenOf = (c: Card): string[] => {
+    const own = opts.hlOf ? opts.hlOf(c) : defaultHighlights(c);
+    return own.length ? own : autoPicks(c).slice(0, 3);
+  };
+  const mk = (id: string, term: string, def: string, card: Card | undefined, source: Fact['source']): Fact =>
+    card && defOnly(card, style)
+      ? { id, term: displayTitle(card), def: stripMarkup(card.prompt), cardIds: [card.id], source, green: greenOf(card) }
+      : { id, term, def, cardIds: card ? [card.id] : [], source };
   const facts: Fact[] = [];
   const linked = new Set<string>();
   const off = (x: { exclude?: StudyMode[] } | undefined) => !!x?.exclude?.includes('blurt');
@@ -47,7 +67,7 @@ export function buildFacts(lesson: Lesson, allCards: Card[]): Fact[] {
     const defText = blocksText(d.def);
     const card = linkCard(d.term, defText, cards);
     if (card) linked.add(card.id);
-    facts.push({ id: 'd' + facts.length, term: stripMarkup(d.term), def: defText, cardIds: card ? [card.id] : [], source: 'defs' });
+    facts.push(mk('d' + facts.length, stripMarkup(d.term), defText, card, 'defs'));
   }
   for (const row of rows) {
     if (!row.length) continue;
@@ -56,11 +76,11 @@ export function buildFacts(lesson: Lesson, allCards: Card[]): Fact[] {
     if (!term.trim()) continue;
     const card = linkCard(term, def, cards);
     if (card) linked.add(card.id);
-    facts.push({ id: 't' + facts.length, term, def, cardIds: card ? [card.id] : [], source: 'table' });
+    facts.push(mk('t' + facts.length, term, def, card, 'table'));
   }
   for (const c of cards) {
     if (linked.has(c.id) || off(c)) continue;
-    facts.push({ id: 'c' + facts.length, term: stripMarkup(c.term), def: stripMarkup(c.prompt), cardIds: [c.id], source: 'card' });
+    facts.push(mk('c' + facts.length, stripMarkup(c.term), stripMarkup(c.prompt), c, 'card'));
   }
   return facts;
 }
@@ -80,6 +100,16 @@ function words(s: string): string[] {
 
 export function matchFact(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card>): FactResult {
   const has = (w: string) => blurtToks.some((b) => looseEq(b, w));
+  if (fact.green?.length) {
+    // definition only: each green word must be recalled (every one of its content words)
+    const found = fact.green.filter((g) => {
+      const gw = words(g);
+      return gw.length > 0 && gw.every(has);
+    });
+    const pct = found.length / fact.green.length;
+    const matched = fact.green.flatMap((g) => (found.includes(g) ? words(g) : []));
+    return { fact, grade: pct >= 0.99 ? 'recalled' : found.length ? 'partial' : 'missed', termMatched: pct >= 0.99, defPct: pct, matched };
+  }
   const variants = new Set<string>([fact.term, fact.term.replace(/\([^)]*\)/g, ' ')]);
   for (const id of fact.cardIds) {
     const c = cardsById?.get(id);
@@ -136,5 +166,5 @@ export function nextGrade(g: FactGrade): FactGrade {
 /** The words shown on the blurt screen: key terms, or the lesson's card terms. */
 export function blurtCues(lesson: Lesson, cards: Card[]): string[] {
   if (lesson.keyTerms.length) return lesson.keyTerms;
-  return cards.filter((c) => c.lesson === lesson.id).map((c) => stripMarkup(c.term));
+  return cards.filter((c) => c.lesson === lesson.id).map((c) => displayTitle(c));
 }

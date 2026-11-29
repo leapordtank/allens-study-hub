@@ -10,6 +10,10 @@ import { blockText } from '../../core/blocks';
 import { normalize } from '../../core/normalize';
 import { exportItem, openProperties } from '../Library/actions';
 import { Icon } from '../../os/icons';
+import { coverStats } from '../../core/cover';
+import { defaultHighlights } from '../../core/highlights';
+import { isTermless } from '../../core/cardinfo';
+import type { Card, CoverPref, CoverSide } from '../../types';
 
 export function DocumentViewer(): ReactElement {
   const win = useWin();
@@ -24,6 +28,7 @@ export function DocumentViewer(): ReactElement {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [marks, setMarks] = useState<Record<string, DefMark>>({});
   const [round, setRound] = useState(0);
+  const [revealAll, setRevealAll] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   // Ctrl + wheel and two-finger pinch zoom the document (same 60-200 % steps as the buttons)
   useEffect(() => {
@@ -70,7 +75,7 @@ export function DocumentViewer(): ReactElement {
     if (win.props.cover !== undefined) setCover(!!win.props.cover);
   }, [win.props.cover]);
   useEffect(() => {
-    if (pack) win.setTitle(`${cover ? 'Recite: ' : ''}${pack.title}`);
+    if (pack) win.setTitle(`${cover ? 'Cover: ' : ''}${pack.title}`);
   }, [pack?.title, cover]);
 
   // scroll to a lesson / block (search results, Explain → Open in reviewer)
@@ -105,6 +110,22 @@ export function DocumentViewer(): ReactElement {
     }
   }, [hits, hit]);
 
+  // Cover side / level are remembered per pack: terms for packs with terms, key words for definition-only packs
+  const edits = useLive(() => repo.editsFor(id), [id]);
+  const greensOf = useMemo(() => {
+    const m = new Map((edits ?? []).filter((e) => e.highlights?.length).map((e) => [e.cardId, e.highlights!]));
+    return (c: Card) => m.get(c.id) ?? defaultHighlights(c);
+  }, [edits]);
+  const defaultSide: CoverSide = pack && (pack.data.studyStyle === 'defonly' || (pack.data.cards.length > 0 && pack.data.cards.every(isTermless))) ? 'keys' : 'terms';
+  const pref: CoverPref = settings.cover?.[id] ?? { side: defaultSide, level: 1 };
+  const setPref = (p: Partial<CoverPref>) => {
+    setRevealed(new Set());
+    setRevealAll(false);
+    void repo.setSetting('cover', { ...(settings.cover ?? {}), [id]: { ...pref, ...p } });
+  };
+  const lessonsShown = pack ? (lessonFilter && cover ? pack.data.lessons.filter((l) => l.id === lessonFilter) : pack.data.lessons) : [];
+  const stats = useMemo(() => (pack && cover ? coverStats(lessonsShown.length ? lessonsShown : pack.data.lessons, pack.data.cards, pref, greensOf) : null), [pack, cover, pref.side, pref.level, greensOf, lessonFilter]);
+
   if (!data) return <div className="winbody winbody--pad">Loading…</div>;
   if (!pack || !data.item) return <div className="winbody winbody--pad">This document was deleted or isn&apos;t on this device.</div>;
   const lessons = lessonFilter && cover ? pack.data.lessons.filter((l) => l.id === lessonFilter) : pack.data.lessons;
@@ -113,7 +134,7 @@ export function DocumentViewer(): ReactElement {
   const studyMenu = (): MenuItem[] => [
     { label: 'Learn', icon: 'learn', onClick: () => open('learn', { packId: id }) },
     { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: id }) },
-    { label: 'Recite (cover mode)', icon: 'recite', onClick: () => setCover(true) },
+    { label: 'Cover', icon: 'recite', onClick: () => setCover(true) },
     { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: id }) },
     { label: 'Edit in Pack Studio', icon: 'studio', onClick: () => open('studio', { id }) },
   ];
@@ -127,7 +148,17 @@ export function DocumentViewer(): ReactElement {
       },
     }));
   const openOriginal = () => data.file && downloadBlob(data.file.name, data.file.blob);
+  const nextChip = (): HTMLElement | null => scroller.current?.querySelector<HTMLElement>('button.chip, button.cover') ?? null;
   const onKey = (e: React.KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (cover && (e.key === ' ' || e.key === 'Enter') && !e.ctrlKey && !['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].includes(t.tagName) && t.getAttribute('role') !== 'button') {
+      const c = nextChip();
+      if (c) {
+        e.preventDefault();
+        c.click();
+        return;
+      }
+    }
     if (e.ctrlKey && (e.key === 'f' || e.key === 'F')) {
       e.preventDefault();
       setFindOpen(true);
@@ -164,7 +195,7 @@ export function DocumentViewer(): ReactElement {
             menuFromElement(
               e.currentTarget,
               [
-                { label: `${cover ? '✓ ' : ''}Cover mode`, onClick: () => setCover((c) => !c) },
+                { label: `${cover ? '✓ ' : ''}Cover`, onClick: () => setCover((c) => !c) },
                 { label: 'Find…', keys: 'Ctrl+F', onClick: () => setFindOpen(true) },
                 { label: 'Zoom in', onClick: () => setZoom((z) => Math.min(200, z + 10)) },
                 { label: 'Zoom out', onClick: () => setZoom((z) => Math.max(60, z - 10)) },
@@ -187,7 +218,7 @@ export function DocumentViewer(): ReactElement {
           Study this ▾
         </button>
         <button className="btn btn--small" aria-pressed={cover} onClick={() => setCover((c) => !c)} data-testid="cover-mode">
-          <Icon name="recite" /> Cover mode
+          <Icon name="recite" /> Cover
         </button>
         <button className="btn btn--small" onClick={() => open('studio', { id })} data-testid="doc-edit">
           <Icon name="studio" /> Edit
@@ -237,27 +268,69 @@ export function DocumentViewer(): ReactElement {
           </button>
         </div>
       )}
-      {cover && (
-        <div className="row" style={{ padding: '0 2px 4px' }} role="toolbar" aria-label="Recite">
-          <span className="grow" data-testid="recite-counts">
-            {revealed.size} revealed · {got} got it · {missed} missed
-          </span>
+      {cover && stats && (
+        <div className="cover-bar" role="toolbar" aria-label="Cover">
+          <label>
+            Cover:{' '}
+            <select className="field" value={pref.side} onChange={(e) => setPref({ side: e.target.value as CoverSide })} data-testid="cover-side" aria-label="Cover side">
+              <option value="terms">Terms</option>
+              <option value="defs">Definitions</option>
+              <option value="keys">Key words</option>
+              <option value="both">Both</option>
+            </select>
+          </label>
+          <label>
+            Level:{' '}
+            <select className="field" value={pref.level} onChange={(e) => setPref({ level: Number(e.target.value) as 1 | 2 | 3 })} data-testid="cover-level" aria-label="Cover level">
+              <option value={1}>1 · Key words</option>
+              <option value={2}>2 · Key words + auto</option>
+              <option value={3}>3 · Everything</option>
+            </select>
+          </label>
+          <button className="btn btn--small" onClick={() => setRevealAll(true)} data-testid="reveal-all">
+            Reveal all
+          </button>
           <button
             className="btn btn--small"
             onClick={() => {
+              setRevealAll(false);
               setRevealed(new Set());
               setMarks({});
               setRound((r) => r + 1);
             }}
+            data-testid="recover-all"
           >
-            Reset covers
+            Re-cover all
           </button>
+          <button
+            className="btn btn--small"
+            onClick={() => {
+              const c = nextChip();
+              c?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              c?.focus();
+            }}
+            data-testid="next-uncovered"
+          >
+            Next uncovered
+          </button>
+          <span className="grow" data-testid="recite-counts">
+            Level {pref.level} · {revealAll ? stats.chips : Math.min(revealed.size, stats.chips)} of {stats.chips} revealed · {missed} marked missed
+            {got ? ` · ${got} got it` : ''}
+          </span>
+          <span data-testid="cover-pct" title="Covered words ÷ body words on this page">
+            Covering {stats.words ? Math.round((stats.covered / stats.words) * 100) : 0} % of this page
+          </span>
         </div>
       )}
       <div className="page-scroll" ref={scroller}>
         <div className="page-inner" style={{ fontSize: `calc(var(--read-size) * ${zoom / 100})` }}>
           <Reviewer
-            key={round}
+            key={`${round}-${pref.side}-${pref.level}`}
+            side={pref.side}
+            level={pref.level}
+            revealAll={revealAll}
+            greensOf={greensOf}
+            onUncover={(k) => setRevealed((s) => (s.delete(k), new Set(s)))}
             pack={pack.data}
             lessons={shownLessons}
             cover={cover}

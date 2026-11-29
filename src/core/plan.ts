@@ -127,7 +127,7 @@ export function buildPlan(inp: PlanInput): Plan {
         learns.push({ ...base, key: `l|${pack.id}|${lesson.id}`, kind: 'learn', count: 0, minutes: 0, label: 'Learn: due cards', done: true });
       }
       if (!studied && cards.length && !eve) {
-        firsts.push({ ...base, key: `r|${pack.id}|${lesson.id}`, kind: 'read', count: 0, minutes: 5, label: 'First pass: read & recite', done: ls?.lastRecite === today });
+        firsts.push({ ...base, key: `r|${pack.id}|${lesson.id}`, kind: 'read', count: 0, minutes: 5, label: 'First pass: read & cover', done: ls?.lastRecite === today });
       }
       if (!eve) {
         const n = Math.min(newCards, newLeft);

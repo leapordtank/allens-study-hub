@@ -55,7 +55,7 @@ export function Library(): ReactElement {
     if (data && folder && !folderItem) setFolder(null); // folder was deleted
   }, [data, folder, folderItem]);
   useEffect(() => {
-    win.setTitle(pick === 'recite' ? 'Recite: choose a pack' : folderItem ? `${folderItem.name} - My Library` : 'My Library');
+    win.setTitle(pick === 'recite' ? 'Cover: choose a pack' : folderItem ? `${folderItem.name} - My Library` : 'My Library');
   }, [folderItem?.name, pick]);
 
   const rows = useMemo(() => {
@@ -109,7 +109,7 @@ export function Library(): ReactElement {
       ? ([
           { label: 'Learn', icon: 'learn', onClick: () => open('learn', { packId: one.id }) },
           { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: one.id }) },
-          { label: 'Recite', icon: 'recite', onClick: () => open('document', { id: one.id, cover: true }) },
+          { label: 'Cover', icon: 'recite', onClick: () => open('document', { id: one.id, cover: true }) },
           { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: one.id }) },
           { label: 'Edit in Pack Studio', icon: 'studio', onClick: () => open('studio', { id: one.id }), testId: 'menu-studio' },
         ] as MenuItem[])

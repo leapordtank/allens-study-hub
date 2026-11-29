@@ -317,7 +317,7 @@ export function PackStudio(): ReactElement {
           {selBlock.type === 'list' && (
             <label className="check">
               <input type="checkbox" checked={isCountList(lesson.blocks, sel.block!)} onChange={(e) => setBlocks(setCountList(lesson.blocks, sel.block!, e.target.checked))} data-testid="count-list" /> Count list
-              (Recite reveals items one by one; adds &quot;(N)&quot; to the heading)
+              (Cover reveals items one by one; adds &quot;(N)&quot; to the heading)
             </label>
           )}
           {selBlock.type === 'table' && (
@@ -337,7 +337,7 @@ export function PackStudio(): ReactElement {
                 />{' '}
                 Header row
               </label>
-              <span>Start covered in Recite:</span>
+              <span>Start covered in Cover:</span>
               <div className="row">
                 {Array.from({ length: Math.max(selBlock.head.length, ...selBlock.rows.map((r) => r.length), 1) }, (_, ci) => (
                   <label key={ci} className="check">

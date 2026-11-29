@@ -468,7 +468,7 @@ export function RoundRunner({
       const r = await msgBox({
         title: 'Out of hearts',
         icon: 'warning',
-        text: 'Out of hearts — take a 10-minute break.\nYou can keep studying with Flashcards, the reviewer, Blurt or Recite.',
+        text: 'Out of hearts — take a 10-minute break.\nYou can keep studying with Flashcards, the reviewer, Blurt or Cover.',
         buttons: [
           { label: 'Start break timer', value: 'break', primary: true },
           { label: 'Study with Flashcards only', value: 'flash' },

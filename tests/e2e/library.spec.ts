@@ -112,7 +112,7 @@ test('2–3. import into a folder, open the docx, then manage the Library', asyn
   await expect(win(page, 'search')).toContainText('No results.');
 });
 
-test('7. Blurt and Recite: misses make cards due', async ({ page }) => {
+test('7. Blurt and Cover: misses make cards due', async ({ page }) => {
   await boot(page);
   await importFiles(page, [MINI]);
   // learn lesson 1 first, so blurt gaps on studied cards come back as due cards
@@ -145,12 +145,16 @@ test('7. Blurt and Recite: misses make cards due', async ({ page }) => {
   await studyMenu(page, 'My Library');
   const lib = win(page, 'library');
   await itemMenu(page, lib.getByTestId(`item-${pack.title}`));
-  await page.getByRole('menuitem', { name: 'Recite' }).click();
+  await page.getByRole('menuitem', { name: 'Cover' }).click();
   const doc = win(page, 'document');
-  await doc.getByRole('button', { name: 'Reveal definition of Tejeros Convention (1897)' }).click();
-  await expect(doc).toContainText('Pulong kung saan nahalal');
-  await doc.getByRole('button', { name: 'Missed' }).first().click();
-  await expect(doc.getByTestId('recite-counts')).toContainText('1 missed');
+  // default side for a pack with terms: the term is covered, the definition is the cue
+  const row = doc.locator('.rv-def').filter({ hasText: 'Pulong kung saan nahalal' });
+  await expect(row.getByTestId('cover-term')).toBeVisible();
+  await expect(row).not.toContainText('Tejeros Convention');
+  await row.getByTestId('cover-term').click();
+  await expect(row).toContainText('Tejeros Convention (1897)');
+  await row.getByRole('button', { name: 'Missed' }).click();
+  await expect(doc.getByTestId('recite-counts')).toContainText('1 marked missed');
   await doc.getByTestId('study-this').click();
   await page.getByRole('menuitem', { name: 'Edit cards' }).click();
   const ed = win(page, 'cardeditor');

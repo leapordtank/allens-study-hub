@@ -683,3 +683,52 @@ mark.find.is-current {
     max-width: 100%;
   }
 }
+
+/* ---------- Cover chips: a hidden word keeps the width of the word (the text is there but invisible) ---------- */
+.chip {
+  display: inline;
+  font: inherit;
+  line-height: inherit;
+  padding: 0 0.15em;
+  margin: 0;
+  border: 0;
+  border-bottom: 2px dashed var(--cover-text);
+  background: var(--cover-bg);
+  color: var(--cover-text);
+  cursor: pointer;
+  border-radius: 0;
+}
+.chip__txt {
+  color: transparent;
+  user-select: none;
+}
+.chip.is-open {
+  display: inline;
+  border-bottom-style: solid;
+  background: transparent;
+  color: inherit;
+}
+.chip:focus-visible,
+.chip.is-open:focus-visible {
+  outline: 2px solid var(--sel);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chip {
+    transition: background-color 0.12s;
+  }
+}
+
+.cover-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 2px 4px 6px;
+  font-family: var(--chrome-font);
+  font-size: var(--chrome-size);
+}
+.cover-bar .grow {
+  flex: 1 1 14em;
+  min-width: 0;
+}

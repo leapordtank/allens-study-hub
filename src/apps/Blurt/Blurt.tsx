@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useWin } from '../../os/Window';
 import { open } from '../../os/wm';
 import * as repo from '../../db/repo';
-import { useLive } from '../shared/hooks';
+import { useLive, useSettings } from '../shared/hooks';
+import { packStyle } from '../../core/cardinfo';
+import { defaultHighlights } from '../../core/highlights';
 import { blurtCues, blurtScore, buildFacts, checkBlurt, nextGrade, sortResults, type FactGrade, type FactResult } from '../../core/blurt';
 import { Highlight } from '../shared/Markup';
 import { PackLessonPicker } from '../shared/Bits';
@@ -33,7 +35,13 @@ export function Blurt(): ReactElement {
   }, [packs, packId]);
   const pack = packs?.find((p) => p.id === packId);
   const lesson = pack?.data.lessons.find((l) => l.id === lessonId);
-  const facts = useMemo(() => (pack && lesson ? buildFacts(lesson, pack.data.cards) : []), [pack, lesson]);
+  const settings = useSettings();
+  const edits = useLive(() => repo.editsFor(packId), [packId]);
+  const facts = useMemo(() => {
+    if (!pack || !lesson) return [];
+    const hl = new Map((edits ?? []).filter((e) => e.highlights?.length).map((e) => [e.cardId, e.highlights!]));
+    return buildFacts(lesson, pack.data.cards, { style: packStyle(pack.data, settings.studyStyle), hlOf: (c) => hl.get(c.id) ?? defaultHighlights(c) });
+  }, [pack, lesson, settings.studyStyle, edits]);
   useEffect(() => {
     if (lesson) win.setTitle(`Blurt - ${lesson.title}`);
   }, [lesson?.title]);
