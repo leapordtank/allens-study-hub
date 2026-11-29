@@ -73,22 +73,71 @@ export interface LessonState {
   updatedAt: number;
 }
 
-export type LogMode = 'mc' | 'typed' | 'blurt' | 'recite';
+export type LogApp = 'learn' | 'blurt' | 'recite' | 'speedrun';
 
 export interface LogEntry {
   id: string;
-  packId: string;
+  packId?: string;
   cardId?: string;
   lessonId?: string;
   ts: number;
-  mode: LogMode;
+  app: LogApp;
+  qtype?: string;
   correct: boolean;
   override?: boolean;
+  ms?: number;
   answer?: string;
 }
 
+export type ItemKind = 'folder' | 'pack' | 'document' | 'flashcards' | 'lesson' | 'card';
+
+/** A Library entry. 'lesson' and 'card' items only exist in the Recycle Bin (deleted parts of a pack). */
+export interface Item {
+  id: string;
+  kind: ItemKind;
+  name: string;
+  parentId: string | null;
+  subject?: string;
+  color?: string;
+  examDate?: string;
+  pinned?: boolean;
+  deletedAt?: number;
+  deletedFrom?: string | null;
+  created: number;
+  updatedAt: number;
+  payload?: { packId: string; index?: number; lesson?: Lesson; cards?: Card[] };
+}
+
+export interface PackRow {
+  id: string; // = item id
+  data: ReviewPack;
+  updatedAt: number;
+}
+
+export interface FileRow {
+  id: string;
+  itemId: string;
+  name: string;
+  mime: string;
+  blob: Blob;
+  size: number;
+  updatedAt: number;
+}
+
+export interface CardEdit {
+  packId: string;
+  cardId: string;
+  term?: string;
+  prompt?: string;
+  alts?: string[];
+  highlights?: string[];
+  updatedAt: number;
+}
+
+/** A pack joined with its Library item, with card edits applied (what screens use). */
 export interface PackRecord {
   id: string;
+  kind: ItemKind;
   title: string;
   subject: string;
   created: string;
@@ -99,30 +148,49 @@ export interface PackRecord {
 }
 
 export type AnswerWith = 'term' | 'definition' | 'both';
-export type ThemeName = 'toon' | 'toon-night' | 'arcana' | 'plain';
+export type AnswerStyle = 'mixed' | 'mc' | 'type' | 'flash';
 
 export interface Settings {
-  theme: ThemeName | 'system';
-  decorations: boolean;
+  theme: 'system' | 'light' | 'dark';
+  iconSize: 'small' | 'large';
+  readingSize: number;
+  answerStyle: AnswerStyle;
   answerWith: AnswerWith;
-  mcFirst: boolean;
-  newPerDay: number;
+  roundSize: number;
+  hearts: boolean;
+  lightning: boolean;
+  hideOptions: boolean;
   autoAdvanceMs: number;
-  typeItOnce: boolean;
-  focusMin: number;
-  breakMin: number;
+  newPerDay: number;
+  sound: boolean;
+  volume: number;
+  autoBreaks: boolean;
+  autoFocus: boolean;
+  dailyGoal: number;
+  vibrate: boolean;
+  notify: boolean;
+  notifyAsked?: boolean;
   lastBackup?: number;
   backupDismissed?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  decorations: true,
+  iconSize: 'large',
+  readingSize: 17,
+  answerStyle: 'mixed',
   answerWith: 'term',
-  mcFirst: true,
-  newPerDay: 25,
+  roundSize: 10,
+  hearts: true,
+  lightning: true,
+  hideOptions: false,
   autoAdvanceMs: 700,
-  typeItOnce: false,
-  focusMin: 25,
-  breakMin: 5,
+  newPerDay: 25,
+  sound: true,
+  volume: 0.6,
+  autoBreaks: true,
+  autoFocus: false,
+  dailyGoal: 100,
+  vibrate: true,
+  notify: false,
 };

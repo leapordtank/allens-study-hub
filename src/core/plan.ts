@@ -61,7 +61,7 @@ export function buildPlan(inp: PlanInput): Plan {
   let introducedToday = 0;
   for (const p of inp.packs) for (const s of p.states.values()) if (s.introduced === today) introducedToday++;
   let newLeft = Math.max(0, inp.newPerDay - introducedToday);
-  const typedToday = new Set(inp.logsToday.filter((l) => l.mode === 'typed' || l.mode === 'mc').map((l) => `${l.packId}|${l.lessonId}`));
+  const typedToday = new Set(inp.logsToday.filter((l) => l.app === 'learn').map((l) => `${l.packId}|${l.lessonId}`));
   const newCost = (inp.mcFirst ? MC_S : 0) + 2 * TYPED_S;
 
   const sorted = [...inp.packs].sort((a, b) => {

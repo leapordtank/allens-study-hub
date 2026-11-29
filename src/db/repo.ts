@@ -1,12 +1,14 @@
-// All reads and writes go through here. Every mutation sets updatedAt = Date.now().
-import { db } from './schema';
-import type { CardState, LessonState, LogEntry, PackRecord, ReviewPack, Settings } from '../types';
+// All reads and writes go through here. Every mutation sets updatedAt.
+import { db, type FocusLog, type WinState } from './schema';
+import type { Card, CardEdit, CardState, FileRow, Item, ItemKind, LessonState, LogEntry, PackRecord, PackRow, ReviewPack, Settings } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import { localDate } from '../core/dates';
 import { makeDueToday, newState } from '../core/scheduler';
 import { uuid } from '../core/ids';
+import { applyFreeze, countQuestion, emptyRewards, refillHearts, type Rewards } from '../core/rewards';
+import { initialTimer, type TimerState } from '../core/timer';
 
-// ---- change notifications (screens re-read on change) ----
+// ---- change notifications ----
 type Listener = () => void;
 const listeners = new Set<Listener>();
 let version = 0;
@@ -14,38 +16,186 @@ export function subscribe(l: Listener): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
 }
-export function dbVersion(): number {
-  return version;
-}
+export const dbVersion = (): number => version;
 export function changed(): void {
   version++;
   listeners.forEach((l) => l());
 }
 
-// ---- packs ----
-export const allPacks = (): Promise<PackRecord[]> => db.packs.toArray();
-export const getPack = (id: string): Promise<PackRecord | undefined> => db.packs.get(id);
+export const PACK_KINDS: ItemKind[] = ['pack', 'document', 'flashcards'];
+export const BIN_DAYS = 30;
 
-export async function packExists(id: string): Promise<boolean> {
-  return !!(await db.packs.get(id));
+// ---- items / library ----
+export const getItem = (id: string): Promise<Item | undefined> => db.items.get(id);
+export const allItemsRaw = (): Promise<Item[]> => db.items.toArray();
+
+/** Items that are not in the bin (and whose folders aren't either). */
+export async function liveItems(): Promise<Item[]> {
+  const all = await db.items.toArray();
+  const byId = new Map(all.map((i) => [i.id, i]));
+  const dead = (i: Item): boolean => {
+    for (let cur: Item | undefined = i, n = 0; cur && n < 50; cur = cur.parentId ? byId.get(cur.parentId) : undefined, n++) {
+      if (cur.deletedAt) return true;
+    }
+    return false;
+  };
+  return all.filter((i) => i.kind !== 'lesson' && i.kind !== 'card' && !dead(i));
 }
 
-export async function freeCopyId(id: string): Promise<string> {
+export async function binItems(): Promise<Item[]> {
+  return (await db.items.toArray()).filter((i) => i.deletedAt).sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
+}
+
+export async function createFolder(name: string, parentId: string | null = null): Promise<string> {
+  const now = Date.now();
+  const id = 'f-' + uuid();
+  await db.items.put({ id, kind: 'folder', name: name.trim() || 'New Folder', parentId, created: now, updatedAt: now });
+  changed();
+  return id;
+}
+
+export async function updateItem(id: string, patch: Partial<Omit<Item, 'id'>>): Promise<void> {
+  const it = await db.items.get(id);
+  if (!it) return;
+  const next: Item = { ...it, ...patch, updatedAt: Date.now() };
+  if ('examDate' in patch && !patch.examDate) delete next.examDate;
+  await db.items.put(next);
+  changed();
+}
+
+export const renameItem = (id: string, name: string): Promise<void> => updateItem(id, { name: name.trim() || 'Untitled' });
+
+async function descendants(id: string, skipDeleted = false): Promise<Item[]> {
+  const all = await db.items.toArray();
+  const out: Item[] = [];
+  const walk = (pid: string) => {
+    for (const c of all) {
+      if (c.parentId !== pid || (skipDeleted && c.deletedAt)) continue;
+      out.push(c);
+      walk(c.id);
+    }
+  };
+  walk(id);
+  return out;
+}
+
+export async function moveItem(id: string, parentId: string | null): Promise<boolean> {
+  if (id === parentId) return false;
+  if (parentId && (await descendants(id)).some((d) => d.id === parentId)) return false; // no folder into itself
+  await updateItem(id, { parentId });
+  return true;
+}
+
+/** Delete = move to the Recycle Bin (progress kept until the bin is emptied). */
+export async function deleteItem(id: string): Promise<void> {
+  const it = await db.items.get(id);
+  if (!it) return;
+  await db.items.put({ ...it, deletedAt: Date.now(), deletedFrom: it.parentId, pinned: false, updatedAt: Date.now() });
+  changed();
+}
+
+export async function restoreItem(id: string): Promise<void> {
+  const it = await db.items.get(id);
+  if (!it || !it.deletedAt) return;
+  if ((it.kind === 'lesson' || it.kind === 'card') && it.payload) {
+    const row = await db.packs.get(it.payload.packId);
+    if (row) {
+      const data = { ...row.data };
+      if (it.kind === 'lesson' && it.payload.lesson) {
+        const lessons = [...data.lessons];
+        lessons.splice(Math.min(it.payload.index ?? lessons.length, lessons.length), 0, it.payload.lesson);
+        data.lessons = lessons;
+      }
+      const have = new Set(data.cards.map((c) => c.id));
+      data.cards = [...data.cards, ...(it.payload.cards ?? []).filter((c) => !have.has(c.id))];
+      await db.packs.put({ ...row, data, updatedAt: Date.now() });
+    }
+    await db.items.delete(id);
+    changed();
+    return;
+  }
+  let parentId = it.deletedFrom ?? it.parentId ?? null;
+  if (parentId) {
+    const p = await db.items.get(parentId);
+    if (!p || p.deletedAt) parentId = null;
+  }
+  const next: Item = { ...it, parentId, updatedAt: Date.now() };
+  delete next.deletedAt;
+  delete next.deletedFrom;
+  await db.items.put(next);
+  changed();
+}
+
+/** Permanent delete: the item, everything inside it, and all their data and progress. */
+export async function purgeItem(id: string): Promise<void> {
+  const it = await db.items.get(id);
+  if (!it) return;
+  // items inside that were deleted on their own stay in the bin
+  const all = [it, ...(await descendants(id, true))];
+  await db.transaction('rw', [db.items, db.packs, db.files, db.cardStates, db.cardEdits, db.logs, db.lessonStates], async () => {
+    for (const x of all) {
+      await db.items.delete(x.id);
+      if (PACK_KINDS.includes(x.kind)) {
+        await db.packs.delete(x.id);
+        await db.files.where('itemId').equals(x.id).delete();
+        await db.cardStates.where('packId').equals(x.id).delete();
+        await db.cardEdits.where('packId').equals(x.id).delete();
+        await db.logs.where('packId').equals(x.id).delete();
+        await db.lessonStates.where('packId').equals(x.id).delete();
+      }
+      if ((x.kind === 'lesson' || x.kind === 'card') && x.payload) {
+        const ids = (x.payload.cards ?? []).map((c) => [x.payload!.packId, c.id] as [string, string]);
+        await db.cardStates.bulkDelete(ids);
+        await db.cardEdits.bulkDelete(ids);
+      }
+    }
+  });
+  changed();
+}
+
+export async function emptyBin(): Promise<number> {
+  const bin = await binItems();
+  for (const i of bin) await purgeItem(i.id);
+  return bin.length;
+}
+
+/** Items in the bin for more than 30 days are removed for good. */
+export async function autoPurge(now = Date.now()): Promise<number> {
+  const old = (await binItems()).filter((i) => now - (i.deletedAt ?? now) > BIN_DAYS * 86400000);
+  for (const i of old) await purgeItem(i.id);
+  return old.length;
+}
+
+// ---- packs ----
+export async function freeId(id: string): Promise<string> {
+  if (!(await db.items.get(id))) return id;
   for (let n = 2; ; n++) {
-    const cand = `${id}-copy${n === 2 ? '' : n}`;
-    if (!(await db.packs.get(cand))) return cand;
+    const cand = `${id}-${n}`;
+    if (!(await db.items.get(cand))) return cand;
   }
 }
 
+export interface SaveOpts {
+  parentId?: string | null;
+  kind?: ItemKind;
+  file?: { name: string; mime: string; blob: Blob };
+}
+
 /** Save a new pack, or update an existing one keeping progress for cards whose id is unchanged. */
-export async function savePack(pack: ReviewPack, mode: 'new' | 'update' | 'copy' = 'new'): Promise<{ id: string; kept: number; added: number; removed: number }> {
+export async function savePack(
+  pack: ReviewPack,
+  mode: 'new' | 'update' | 'copy' = 'new',
+  opts: SaveOpts = {},
+): Promise<{ id: string; kept: number; added: number; removed: number }> {
   const now = Date.now();
   let p = pack;
-  if (mode === 'copy') p = { ...pack, id: await freeCopyId(pack.id), title: `${pack.title} (copy)` };
-  const existing = await db.packs.get(p.id);
+  if (mode === 'copy' || (mode === 'new' && (await db.items.get(pack.id)))) {
+    p = { ...pack, id: await freeId(pack.id), title: mode === 'copy' ? `${pack.title} (copy)` : pack.title };
+  }
+  const existing = await db.items.get(p.id);
   let kept = 0;
   let removed = 0;
-  await db.transaction('rw', db.packs, db.cardStates, async () => {
+  await db.transaction('rw', [db.items, db.packs, db.files, db.cardStates, db.cardEdits], async () => {
     if (existing && mode === 'update') {
       const ids = new Set(p.cards.map((c) => c.id));
       const states = await db.cardStates.where('packId').equals(p.id).toArray();
@@ -53,48 +203,202 @@ export async function savePack(pack: ReviewPack, mode: 'new' | 'update' | 'copy'
       kept = states.length - gone.length;
       removed = gone.length;
       await db.cardStates.bulkDelete(gone.map((s) => [s.packId, s.cardId] as [string, string]));
+      const edits = await db.cardEdits.where('packId').equals(p.id).toArray();
+      await db.cardEdits.bulkDelete(edits.filter((e) => !ids.has(e.cardId)).map((e) => [e.packId, e.cardId] as [string, string]));
     }
-    const rec: PackRecord = {
-      id: p.id,
-      title: p.title,
-      subject: p.subject,
-      created: p.created,
-      importedAt: existing?.importedAt ?? now,
-      updatedAt: now,
-      examDate: existing && mode === 'update' ? existing.examDate : undefined,
-      data: p,
-    };
-    await db.packs.put(rec);
+    const item: Item = existing && mode === 'update'
+      ? { ...existing, updatedAt: now }
+      : { id: p.id, kind: opts.kind ?? 'pack', name: p.title, parentId: opts.parentId ?? null, subject: p.subject || undefined, created: now, updatedAt: now };
+    await db.items.put(item);
+    await db.packs.put({ id: p.id, data: p, updatedAt: now });
+    if (opts.file) {
+      await db.files.where('itemId').equals(p.id).delete();
+      await db.files.put({ id: 'file-' + p.id, itemId: p.id, name: opts.file.name, mime: opts.file.mime, blob: opts.file.blob, size: opts.file.blob.size, updatedAt: now });
+    }
   });
   changed();
   return { id: p.id, kept, added: p.cards.length - kept, removed };
 }
 
-export async function updatePack(id: string, patch: Partial<Omit<PackRecord, 'id'>>): Promise<void> {
-  const rec = await db.packs.get(id);
-  if (!rec) return;
-  const next: PackRecord = { ...rec, ...patch, updatedAt: Date.now() };
-  if (patch.title) next.data = { ...next.data, title: patch.title };
-  if ('examDate' in patch && !patch.examDate) delete next.examDate;
-  await db.packs.put(next);
+export const getPackRow = (id: string): Promise<PackRow | undefined> => db.packs.get(id);
+
+export async function putPackData(id: string, data: ReviewPack): Promise<void> {
+  await db.packs.put({ id, data, updatedAt: Date.now() });
+  const it = await db.items.get(id);
+  if (it) await db.items.put({ ...it, updatedAt: Date.now() });
   changed();
 }
 
-export async function updateCard(packId: string, cardId: string, patch: { term?: string; prompt?: string; alts?: string[] }): Promise<void> {
-  const rec = await db.packs.get(packId);
-  if (!rec) return;
-  const cards = rec.data.cards.map((c) => (c.id === cardId ? { ...c, ...patch } : c)); // edits keep the card id
-  await db.packs.put({ ...rec, data: { ...rec.data, cards }, updatedAt: Date.now() });
+/** Card edits are layered over the imported pack data. */
+export function applyEdits(data: ReviewPack, edits: CardEdit[]): ReviewPack {
+  if (!edits.length) return data;
+  const by = new Map(edits.map((e) => [e.cardId, e]));
+  return {
+    ...data,
+    cards: data.cards.map((c) => {
+      const e = by.get(c.id);
+      if (!e) return c;
+      return { ...c, ...(e.term !== undefined ? { term: e.term } : {}), ...(e.prompt !== undefined ? { prompt: e.prompt } : {}), ...(e.alts !== undefined ? { alts: e.alts } : {}) };
+    }),
+  };
+}
+
+function joined(item: Item, row: PackRow, edits: CardEdit[]): PackRecord {
+  return {
+    id: item.id,
+    kind: item.kind,
+    title: item.name,
+    subject: item.subject ?? row.data.subject ?? '',
+    created: row.data.created,
+    importedAt: item.created,
+    updatedAt: Math.max(item.updatedAt, row.updatedAt),
+    examDate: item.examDate,
+    data: applyEdits({ ...row.data, title: item.name }, edits),
+  };
+}
+
+export async function getPack(id: string): Promise<PackRecord | undefined> {
+  const [item, row] = await Promise.all([db.items.get(id), db.packs.get(id)]);
+  if (!item || !row) return undefined;
+  return joined(item, row, await db.cardEdits.where('packId').equals(id).toArray());
+}
+
+/** All live packs (packs, documents and flashcard sets). */
+export async function allPacks(): Promise<PackRecord[]> {
+  const items = (await liveItems()).filter((i) => PACK_KINDS.includes(i.kind));
+  const out: PackRecord[] = [];
+  for (const it of items) {
+    const row = await db.packs.get(it.id);
+    if (row) out.push(joined(it, row, await db.cardEdits.where('packId').equals(it.id).toArray()));
+  }
+  return out;
+}
+
+export async function packExists(id: string): Promise<boolean> {
+  const it = await db.items.get(id);
+  return !!it && !it.deletedAt;
+}
+
+export const getFile = async (itemId: string): Promise<FileRow | undefined> => (await db.files.where('itemId').equals(itemId).toArray())[0];
+
+// ---- card edits / cards ----
+export const editsFor = (packId: string): Promise<CardEdit[]> => db.cardEdits.where('packId').equals(packId).toArray();
+
+export async function editCard(packId: string, cardId: string, patch: Omit<Partial<CardEdit>, 'packId' | 'cardId'>): Promise<void> {
+  const cur = (await db.cardEdits.get([packId, cardId])) ?? { packId, cardId, updatedAt: 0 };
+  await db.cardEdits.put({ ...cur, ...patch, packId, cardId, updatedAt: Date.now() });
   changed();
 }
 
-export async function deletePack(id: string): Promise<void> {
-  await db.transaction('rw', [db.packs, db.cardStates, db.logs, db.lessonStates], async () => {
-    await db.packs.delete(id);
-    await db.cardStates.where('packId').equals(id).delete();
-    await db.logs.where('packId').equals(id).delete();
-    await db.lessonStates.where('packId').equals(id).delete();
+export async function addCard(packId: string, card: Card): Promise<void> {
+  const row = await db.packs.get(packId);
+  if (!row || row.data.cards.some((c) => c.id === card.id)) return;
+  await putPackData(packId, { ...row.data, cards: [...row.data.cards, card] });
+}
+
+/** Delete a card to the Recycle Bin (restorable). */
+export async function deleteCard(packId: string, cardId: string): Promise<void> {
+  const row = await db.packs.get(packId);
+  const card = row?.data.cards.find((c) => c.id === cardId);
+  if (!row || !card) return;
+  const it = await db.items.get(packId);
+  const now = Date.now();
+  await db.items.put({ id: 'c-' + uuid(), kind: 'card', name: card.term, parentId: null, deletedAt: now, deletedFrom: packId, created: now, updatedAt: now, payload: { packId, cards: [card] }, subject: it?.name });
+  await putPackData(packId, { ...row.data, cards: row.data.cards.filter((c) => c.id !== cardId) });
+}
+
+// ---- lessons ----
+export async function renameLesson(packId: string, lessonId: string, title: string): Promise<void> {
+  const row = await db.packs.get(packId);
+  if (!row) return;
+  await putPackData(packId, { ...row.data, lessons: row.data.lessons.map((l) => (l.id === lessonId ? { ...l, title: title.trim() || l.title } : l)) });
+}
+
+export async function moveLesson(packId: string, lessonId: string, dir: -1 | 1): Promise<void> {
+  const row = await db.packs.get(packId);
+  if (!row) return;
+  const ls = [...row.data.lessons];
+  const i = ls.findIndex((l) => l.id === lessonId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ls.length) return;
+  [ls[i], ls[j]] = [ls[j], ls[i]];
+  await putPackData(packId, { ...row.data, lessons: ls });
+}
+
+/** Delete a lesson: it and its cards go to the Recycle Bin together. */
+export async function deleteLesson(packId: string, lessonId: string): Promise<void> {
+  const row = await db.packs.get(packId);
+  if (!row) return;
+  const index = row.data.lessons.findIndex((l) => l.id === lessonId);
+  if (index < 0) return;
+  const lesson = row.data.lessons[index];
+  const cards = row.data.cards.filter((c) => c.lesson === lessonId);
+  const it = await db.items.get(packId);
+  const now = Date.now();
+  await db.items.put({
+    id: 'l-' + uuid(),
+    kind: 'lesson',
+    name: lesson.title,
+    parentId: null,
+    deletedAt: now,
+    deletedFrom: packId,
+    created: now,
+    updatedAt: now,
+    subject: it?.name,
+    payload: { packId, index, lesson, cards },
   });
+  await putPackData(packId, { ...row.data, lessons: row.data.lessons.filter((l) => l.id !== lessonId), cards: row.data.cards.filter((c) => c.lesson !== lessonId) });
+}
+
+/** Merge a pack / flashcard set into another pack. `assign` maps source card id → target lesson id (flashcards). */
+export async function mergeInto(sourceId: string, targetId: string, assign?: Record<string, string>): Promise<number> {
+  const [src, dst] = await Promise.all([getPack(sourceId), db.packs.get(targetId)]);
+  if (!src || !dst || sourceId === targetId) return 0;
+  const data = { ...dst.data };
+  const have = new Set(data.cards.map((c) => c.id));
+  let added = 0;
+  if (assign) {
+    for (const c of src.data.cards) {
+      if (have.has(c.id)) continue;
+      data.cards = [...data.cards, { ...c, lesson: assign[c.id] ?? data.lessons[0].id }];
+      added++;
+    }
+  } else {
+    const used = new Set(data.lessons.map((l) => l.id));
+    const map = new Map<string, string>();
+    const lessons = src.data.lessons.map((l) => {
+      let id = l.id;
+      for (let n = 2; used.has(id); n++) id = `${l.id}-${n}`;
+      used.add(id);
+      map.set(l.id, id);
+      return { ...l, id };
+    });
+    data.lessons = [...data.lessons, ...lessons];
+    data.images = { ...src.data.images, ...data.images };
+    for (const c of src.data.cards) {
+      if (have.has(c.id)) continue;
+      data.cards = [...data.cards, { ...c, lesson: map.get(c.lesson) ?? lessons[0]?.id ?? data.lessons[0].id }];
+      added++;
+    }
+  }
+  await putPackData(targetId, data);
+  // move progress along with the cards
+  const states = await db.cardStates.where('packId').equals(sourceId).toArray();
+  await db.cardStates.bulkPut(states.filter((s) => !have.has(s.cardId)).map((s) => ({ ...s, packId: targetId, updatedAt: Date.now() })));
+  await deleteItem(sourceId);
+  return added;
+}
+
+export async function resetProgress(packId: string, lessonId?: string): Promise<void> {
+  if (!lessonId) {
+    await db.cardStates.where('packId').equals(packId).delete();
+    await db.lessonStates.where('packId').equals(packId).delete();
+  } else {
+    const row = await db.packs.get(packId);
+    const ids = (row?.data.cards ?? []).filter((c) => c.lesson === lessonId).map((c) => [packId, c.id] as [string, string]);
+    await db.cardStates.bulkDelete(ids);
+    await db.lessonStates.delete([packId, lessonId]);
+  }
   changed();
 }
 
@@ -114,8 +418,7 @@ export async function putStates(states: CardState[]): Promise<void> {
 export async function makeCardsDueToday(packId: string, cardIds: string[]): Promise<void> {
   const today = localDate();
   const map = await statesFor(packId);
-  const ups = cardIds.map((id) => makeDueToday(map.get(id) ?? newState(packId, id, today), today));
-  await putStates(ups);
+  await putStates(cardIds.map((id) => makeDueToday(map.get(id) ?? newState(packId, id, today), today)));
 }
 
 // ---- logs ----
@@ -125,7 +428,6 @@ export async function addLogs(entries: Omit<LogEntry, 'id'>[]): Promise<void> {
   changed();
 }
 export const logsSince = (ts: number): Promise<LogEntry[]> => db.logs.where('ts').aboveOrEqual(ts).toArray();
-export const allLogs = (): Promise<LogEntry[]> => db.logs.toArray();
 
 // ---- lesson states ----
 export function emptyLessonState(packId: string, lessonId: string): LessonState {
@@ -143,14 +445,15 @@ export async function putLessonState(ls: LessonState): Promise<void> {
   changed();
 }
 
-export async function saveBlurt(packId: string, lessonId: string, pct: number, gapCardIds: string[]): Promise<void> {
+export async function saveBlurt(packId: string, lessonId: string, pct: number, gapCardIds: string[], factsChecked: number): Promise<void> {
   const today = localDate();
   const ls = await getLessonState(packId, lessonId);
   const hist = ls.blurtHistory.filter((h) => h.date !== today);
   hist.push({ date: today, pct });
   await putLessonState({ ...ls, lastBlurt: today, blurtHistory: hist.slice(-30), blurtGaps: gapCardIds });
   if (gapCardIds.length) await makeCardsDueToday(packId, gapCardIds);
-  await addLogs([{ packId, lessonId, ts: Date.now(), mode: 'blurt', correct: pct >= 50, answer: String(pct) }]);
+  await addLogs([{ packId, lessonId, ts: Date.now(), app: 'blurt', correct: pct >= 50, answer: String(pct) }]);
+  await countStreak(factsChecked);
 }
 
 export async function markRecite(packId: string, lessonId: string, defKey: string, got: boolean, cardId?: string): Promise<void> {
@@ -160,13 +463,66 @@ export async function markRecite(packId: string, lessonId: string, defKey: strin
   else set.add(defKey);
   await putLessonState({ ...ls, lastRecite: localDate(), reciteMissed: [...set] });
   if (!got && cardId) await makeCardsDueToday(packId, [cardId]);
-  await addLogs([{ packId, lessonId, cardId, ts: Date.now(), mode: 'recite', correct: got }]);
+  await addLogs([{ packId, lessonId, cardId, ts: Date.now(), app: 'recite', correct: got }]);
 }
 
 export async function touchRecite(packId: string, lessonId: string): Promise<void> {
   const ls = await getLessonState(packId, lessonId);
   if (ls.lastRecite === localDate()) return;
   await putLessonState({ ...ls, lastRecite: localDate() });
+}
+
+// ---- rewards ----
+export async function getRewards(now = Date.now()): Promise<Rewards> {
+  const row = await db.rewards.get('me');
+  const base: Rewards = row ? (({ key: _k, ...r }) => r)(row) : emptyRewards(now);
+  return applyFreeze(refillHearts(base, now), localDate(new Date(now)), now);
+}
+export async function putRewards(r: Rewards): Promise<void> {
+  await db.rewards.put({ ...r, key: 'me', updatedAt: Date.now() });
+  changed();
+}
+export async function countStreak(n: number): Promise<void> {
+  if (n <= 0) return;
+  await putRewards(countQuestion(await getRewards(), localDate(), n));
+}
+
+// ---- timer ----
+export async function getTimer(): Promise<TimerState> {
+  return (await db.timer.get('state'))?.state ?? initialTimer();
+}
+export async function putTimer(state: TimerState): Promise<void> {
+  await db.timer.put({ key: 'state', state, updatedAt: Date.now() });
+  changed();
+}
+export async function addFocus(minutes: number, workingOn?: string): Promise<void> {
+  if (minutes <= 0) return;
+  const packId = workingOn?.split('|')[0] || undefined;
+  const subject = packId ? (await db.items.get(packId))?.name : undefined;
+  await db.focusLog.put({ id: uuid(), date: localDate(), minutes: Math.round(minutes * 10) / 10, packId, subject, ts: Date.now() });
+  changed();
+}
+export const focusSince = (date: string): Promise<FocusLog[]> => db.focusLog.where('date').aboveOrEqual(date).toArray();
+
+// ---- windows / desktop ----
+export async function getSession(): Promise<WinState[]> {
+  return (await db.windows.get('session'))?.windows ?? [];
+}
+export async function putSession(windows: WinState[]): Promise<void> {
+  await db.windows.put({ key: 'session', windows, updatedAt: Date.now() });
+}
+export async function getIconPositions(): Promise<Record<string, { x: number; y: number }>> {
+  return (await db.windows.get('icons'))?.icons ?? {};
+}
+export async function putIconPositions(icons: Record<string, { x: number; y: number }>): Promise<void> {
+  await db.windows.put({ key: 'icons', icons, updatedAt: Date.now() });
+}
+export async function getWinSizes(): Promise<Record<string, { w: number; h: number; x: number; y: number }>> {
+  return (await db.windows.get('sizes'))?.sizes ?? {};
+}
+export async function putWinSize(app: string, r: { w: number; h: number; x: number; y: number }): Promise<void> {
+  const sizes = await getWinSizes();
+  await db.windows.put({ key: 'sizes', sizes: { ...sizes, [app]: r }, updatedAt: Date.now() });
 }
 
 // ---- settings ----
@@ -178,9 +534,9 @@ export async function getSettings(): Promise<Settings> {
 }
 export async function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> {
   await db.settings.put({ key, value, updatedAt: Date.now() });
-  if (key === 'theme' || key === 'decorations') {
+  if (key === 'theme') {
     try {
-      localStorage.setItem(`sh-${key}`, JSON.stringify(value));
+      localStorage.setItem('sh-theme', JSON.stringify(value));
     } catch {
       /* private mode */
     }
@@ -208,8 +564,10 @@ export async function storageStatus(): Promise<{ persistent: boolean; usedMb: nu
 }
 
 export async function wipeAll(): Promise<void> {
-  await db.transaction('rw', [db.packs, db.cardStates, db.logs, db.lessonStates, db.settings], async () => {
-    await Promise.all([db.packs.clear(), db.cardStates.clear(), db.logs.clear(), db.lessonStates.clear(), db.settings.clear()]);
+  await db.transaction('rw', db.tables, async () => {
+    await Promise.all(db.tables.map((t) => t.clear()));
   });
   changed();
 }
+
+export type { FocusLog, WinState };

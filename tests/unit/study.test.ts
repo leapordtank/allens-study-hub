@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { scheduleAfterSession, newState, isDue, GAP, dueReason } from '../../src/core/scheduler';
-import { startSession, answerMc, answerTyped, current, isFinished, sessionOutcome, skipMc } from '../../src/core/learnSession';
 import { pickDistractors, buildOptions } from '../../src/core/distractors';
 import { buildFacts, checkBlurt, blurtScore, sortResults } from '../../src/core/blurt';
 import { buildPlan, streak } from '../../src/core/plan';
@@ -64,85 +63,6 @@ describe('scheduler', () => {
     expect(isDue({ ...s0, box: 2, due: T }, T)).toBe(true);
     expect(isDue({ ...s0, box: 2, due: addDays(T, 1) }, T)).toBe(false);
     expect(isDue(s0, T)).toBe(false); // new cards are not "due"
-  });
-});
-
-describe('learn session', () => {
-  const opts = { mcFirst: true, activeSize: 7, answerWith: 'term' as const };
-  it('a new card needs MC + 2 typed recalls', () => {
-    let s = startSession(['a'], {}, opts);
-    expect(current(s)!.stage).toBe('mc');
-    s = answerMc(s, true);
-    expect(current(s)!.stage).toBe('typed');
-    s = answerTyped(s, true);
-    expect(isFinished(s)).toBe(false);
-    expect(current(s)!.need).toBe(1);
-    s = answerTyped(s, true);
-    expect(isFinished(s)).toBe(true);
-  });
-  it('a review card needs 1 typed recall', () => {
-    let s = startSession(['a'], { a: { ...newState('p', 'a', T), box: 2 } }, opts);
-    expect(current(s)!.stage).toBe('typed');
-    s = answerTyped(s, true);
-    expect(isFinished(s)).toBe(true);
-  });
-  it('a miss requeues the card 3–5 later and resets need', () => {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-    const st = Object.fromEntries(ids.map((i) => [i, { ...newState('p', i, T), box: 2 }]));
-    let s = startSession(ids, st, opts);
-    s = answerTyped(s, false, seq([0])); // randIn(3,5) → 3
-    expect(s.queue.indexOf('a')).toBe(3);
-    expect(s.cards.a.need).toBe(1);
-    expect(s.cards.a.firstTry).toBe('wrong');
-    // new card: right once, then wrong → need stays ≥ 1; first typed miss → need 2
-    let n = startSession(['x', 'y'], {}, { ...opts, mcFirst: false });
-    n = answerTyped(n, false, seq([0]));
-    expect(n.cards.x.need).toBe(2);
-  });
-  it('MC miss requeues 2–4 later and stays at mc; MC never counts toward need', () => {
-    let s = startSession(['a', 'b', 'c', 'd', 'e'], {}, opts);
-    s = answerMc(s, false, seq([0.99]));
-    expect(s.cards.a.stage).toBe('mc');
-    expect(s.queue.indexOf('a')).toBe(4);
-    expect(s.cards.a.need).toBe(2);
-  });
-  it('refills the active set from the pool', () => {
-    const ids = Array.from({ length: 10 }, (_, i) => `c${i}`);
-    const st = Object.fromEntries(ids.map((i) => [i, { ...newState('p', i, T), box: 1 }]));
-    let s = startSession(ids, st, opts);
-    expect(s.queue).toHaveLength(7);
-    s = answerTyped(s, true);
-    expect(s.queue).toHaveLength(7);
-    expect(s.queue).toContain('c7');
-    expect(s.doneCount).toBe(1);
-  });
-  it('outcome: finished cards scheduled, lapses counted, quitting keeps untouched states', () => {
-    const st: Record<string, CardState> = {
-      a: { ...newState('p', 'a', T), box: 3, due: T },
-      b: { ...newState('p', 'b', T), box: 3, due: T },
-      c: { ...newState('p', 'c', T), box: 3, due: T },
-    };
-    let s = startSession(['a', 'b', 'c'], st, opts);
-    s = answerTyped(s, true); // a done
-    s = answerTyped(s, false, seq([0])); // b missed, requeued
-    // quit now
-    const out = sessionOutcome(s, st, (id) => newState('p', id, T), T);
-    const byId = Object.fromEntries(out.updates.map((u) => [u.cardId, u]));
-    expect(byId.a.box).toBe(4);
-    expect(byId.b.box).toBe(1); // a recorded miss still counts as a lapse
-    expect(byId.b.lapses).toBe(1);
-    expect(byId.c).toBeUndefined(); // untouched: keeps old state
-  });
-  it('skipMc moves a card with no distractors straight to typing', () => {
-    let s = startSession(['a'], {}, opts);
-    s = skipMc(s);
-    expect(current(s)!.stage).toBe('typed');
-  });
-  it('"both" alternates direction; Q cards always use the term', () => {
-    const s = startSession(['a', 'b', 'q'], {}, { ...opts, answerWith: 'both', termOnly: new Set(['q']) });
-    expect(s.cards.a.dir).toBe('term');
-    expect(s.cards.b.dir).toBe('definition');
-    expect(s.cards.q.dir).toBe('term');
   });
 });
 
@@ -209,7 +129,7 @@ describe('blurt matching (Filipino sample)', () => {
 });
 
 describe('plan', () => {
-  const rec: PackRecord = { id: pack.id, title: pack.title, subject: '', created: '', importedAt: 1, updatedAt: 1, data: pack };
+  const rec: PackRecord = { id: pack.id, kind: 'pack', title: pack.title, subject: '', created: '', importedAt: 1, updatedAt: 1, data: pack };
   it('fresh pack → first-pass plan (read + new cards), capped', () => {
     const p = buildPlan({ packs: [{ pack: rec, states: new Map(), lessonStates: new Map() }], today: T, newPerDay: 5, mcFirst: true, logsToday: [] });
     const items = p.packs[0].items;
@@ -243,7 +163,7 @@ describe('defs linking and search', () => {
     expect(d.every((x) => x.cardId)).toBe(true);
   });
   it('search is accent-insensitive', () => {
-    const rec: PackRecord = { id: pack.id, title: pack.title, subject: '', created: '', importedAt: 1, updatedAt: 1, data: pack };
+    const rec: PackRecord = { id: pack.id, kind: 'pack', title: pack.title, subject: '', created: '', importedAt: 1, updatedAt: 1, data: pack };
     const hits = search([rec], 'senor santo nino');
     expect(hits.some((h) => h.kind === 'card')).toBe(true);
     expect(search([rec], 'andres').length).toBeGreaterThan(0);
