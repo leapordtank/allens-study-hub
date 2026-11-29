@@ -134,7 +134,7 @@ test('Cover: chips at three levels, side, counters, reveal / re-cover, and it is
   await doc.getByTestId('cover-side').selectOption('keys');
   await doc.getByTestId('cover-level').selectOption('2');
   await expect(doc.getByTestId('cover-level')).toHaveValue('2');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1200); // the setting is written to IndexedDB asynchronously
   await page.reload();
   const doc2 = await openDoc(page, pack.title);
   await doc2.getByTestId('cover-mode').click();
