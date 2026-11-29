@@ -5,6 +5,7 @@ async function startLearn(page: import('@playwright/test').Page, style: 'mixed' 
   await studyMenu(page, 'Learn…');
   const w = win(page, 'learn');
   await w.getByTestId('learn-pack').selectOption(pack.id);
+  await w.getByTestId('cardstyle-term').check();
   await w.getByTestId(`style-${style}`).check();
   if (oneLesson) await w.getByLabel('One lesson:').check();
   await w.getByTestId('learn-start').click();

@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { MINI, playRound, boot, docxFile, importFiles, isPhone, itemMenu, newFolder, openDesktop, pack, studyMenu, win } from './helpers';
 
-test('1. fresh app: desktop with ≤ 6 icons, taskbar, tray clock, Today opens', async ({ page }) => {
+test('1. fresh app: desktop with ≤ 7 icons, taskbar, tray clock, Today opens', async ({ page }) => {
   await boot(page);
   const icons = page.locator('.dicon');
   await expect(icons.first()).toBeVisible();
-  expect(await icons.count()).toBeLessThanOrEqual(6);
+  expect(await icons.count()).toBeLessThanOrEqual(7);
   await expect(page.getByTestId('tray-clock')).toBeVisible().catch(async () => {
     // the clock hides on narrow phones to save room; it must still exist
     expect(await page.getByTestId('tray-clock').count()).toBe(1);
@@ -120,6 +120,7 @@ test('7. Blurt and Recite: misses make cards due', async ({ page }) => {
   const lw = win(page, 'learn');
   await lw.getByTestId('learn-pack').selectOption(pack.id);
   await lw.getByLabel('One lesson:').check();
+  await lw.getByTestId('cardstyle-term').check();
   await lw.getByTestId('learn-start').click();
   await playRound(page);
   await lw.getByRole('button', { name: 'Close' }).last().click();

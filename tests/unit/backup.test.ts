@@ -241,3 +241,76 @@ describe('v1 → v2 migration', () => {
     v2.close();
   });
 });
+
+describe('v2 → v3 migration', () => {
+  it('turns auto-advance off once and keeps packs and progress', async () => {
+    const name = 'migrate-v3-test';
+    await Dexie.delete(name);
+    const v2 = new Dexie(name);
+    v2.version(2).stores({
+      items: 'id, kind, parentId, deletedAt, updatedAt',
+      packs: 'id, updatedAt',
+      files: 'id, itemId',
+      cardStates: '[packId+cardId], packId, due, box, lapses, seen, correct, wrong, lastReviewed, updatedAt',
+      cardEdits: '[packId+cardId], packId, updatedAt',
+      logs: 'id, packId, cardId, lessonId, ts, app',
+      lessonStates: '[packId+lessonId], packId, updatedAt',
+      rewards: 'key',
+      timer: 'key',
+      focusLog: 'id, date, packId',
+      windows: 'key',
+      settings: 'key',
+    });
+    await v2.table('items').put({ id: pack.id, kind: 'pack', name: 'Mini', parentId: null, created: 1, updatedAt: 1 });
+    await v2.table('packs').put({ id: pack.id, data: pack, updatedAt: 1 });
+    await v2.table('cardStates').put({ ...newState(pack.id, pack.cards[0].id, T), box: 3 });
+    await v2.table('settings').put({ key: 'autoAdvanceMs', value: 700, updatedAt: 1 });
+    await v2.table('settings').put({ key: 'newPerDay', value: 40, updatedAt: 1 });
+    await v2.table('rewards').put({ ...emptyRewards(1), key: 'me', xpTotal: 250, coins: 9 });
+    v2.close();
+
+    const v3 = new StudyDb(name);
+    await v3.open();
+    expect(v3.verno).toBe(3);
+    expect((await v3.settings.get('autoAdvanceMs'))!.value).toBe(0);
+    expect((await v3.settings.get('autoAdvanceNoteSeen'))!.value).toBe(false);
+    expect((await v3.settings.get('newPerDay'))!.value).toBe(40);
+    expect((await v3.packs.get(pack.id))!.data.cards).toHaveLength(pack.cards.length);
+    expect((await v3.cardStates.get([pack.id, pack.cards[0].id]))!.box).toBe(3);
+    expect((await v3.rewards.get('me'))!.xpTotal).toBe(250);
+    v3.close();
+  });
+
+  it('a fresh install defaults to Continue (no auto-advance)', async () => {
+    await repo.wipeAll();
+    expect((await repo.getSettings()).autoAdvanceMs).toBe(0);
+  });
+});
+
+describe('carryCardId (Pack Studio renames a card)', () => {
+  beforeEach(async () => {
+    await repo.wipeAll();
+  });
+  it('moves progress, edits and logs to the new id', async () => {
+    await repo.savePack(pack);
+    const old = pack.cards[0].id;
+    await repo.putStates([{ ...newState(pack.id, old, T), box: 5 }]);
+    await repo.editCard(pack.id, old, { alts: ['KKK'] });
+    await repo.addLogs([{ packId: pack.id, cardId: old, ts: 1, app: 'learn', correct: true }]);
+    await repo.carryCardId(pack.id, old, 'new-id');
+    expect(await db.cardStates.get([pack.id, old])).toBeUndefined();
+    expect((await db.cardStates.get([pack.id, 'new-id']))!.box).toBe(5);
+    const ed = (await db.cardEdits.get([pack.id, 'new-id']))!;
+    expect(ed.alts).toEqual(['KKK']);
+    expect(ed.prevIds).toContain(old);
+    expect(await db.cardEdits.get([pack.id, old])).toBeUndefined();
+    expect((await db.logs.toArray()).every((l) => l.cardId !== old)).toBe(true);
+  });
+  it('never overwrites progress that already exists under the new id', async () => {
+    await repo.savePack(pack);
+    const [a, b] = [pack.cards[0].id, pack.cards[1].id];
+    await repo.putStates([{ ...newState(pack.id, a, T), box: 2 }, { ...newState(pack.id, b, T), box: 6 }]);
+    await repo.carryCardId(pack.id, a, b);
+    expect((await db.cardStates.get([pack.id, b]))!.box).toBe(6);
+  });
+});

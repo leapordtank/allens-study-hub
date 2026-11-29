@@ -53,6 +53,9 @@ async function save(): Promise<void> {
 
 async function handle(events: PhaseEvent[], onReopen: boolean): Promise<void> {
   if (!events.length) return;
+  // chime right away (live phase change); the bookkeeping below can take a moment
+  const lastEv = events[events.length - 1];
+  if (!onReopen) chime(isBreak(lastEv.next) ? 'focusEnd' : 'breakEnd');
   const s = await repo.getSettings();
   for (const e of events) {
     if (e.focusMs > 0) await repo.addFocus(e.focusMs / 60000, state.workingOn);
@@ -83,7 +86,6 @@ async function handle(events: PhaseEvent[], onReopen: boolean): Promise<void> {
     }
     return;
   }
-  chime(isBreak(last.next) ? 'focusEnd' : 'breakEnd');
   if (s.vibrate) navigator.vibrate?.(isBreak(last.next) ? [200, 100, 200] : [300]);
   if (s.notify && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {

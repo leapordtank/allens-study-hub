@@ -13,6 +13,7 @@ test('9–10. backup → clear site data → import restores everything; then wo
   await studyMenu(page, 'Learn…');
   const w = win(page, 'learn');
   await w.getByTestId('learn-pack').selectOption(pack.id);
+  await w.getByTestId('cardstyle-term').check();
   await w.getByTestId('learn-start').click();
   await playRound(page);
   // a focus-log entry

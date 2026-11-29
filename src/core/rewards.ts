@@ -78,8 +78,10 @@ export function xpFor({ qtype, correct, ms, lightning, combo }: XpInput): { xp: 
   const speed = Math.round(10 * Math.max(0, 1 - Math.max(0, ms) / 15000));
   let mult = 1;
   if (qtype === 'type' || qtype === 'fill') mult *= 1.5;
-  if (lightning) mult *= 2;
   if (combo && combo > 1) mult *= combo;
+  // typing bonus × combo is capped at ×3 so one round can't blow past the daily goal; Lightning still doubles
+  mult = Math.min(3, mult);
+  if (lightning) mult *= 2;
   return { xp: Math.round((10 + speed) * mult), multiplier: mult };
 }
 

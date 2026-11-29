@@ -77,6 +77,9 @@ describe('combo, XP and levels', () => {
     expect(nextCombo(5, true)).toBe(6);
     expect(nextCombo(5, false)).toBe(0);
     expect(xpFor({ qtype: 'mc', correct: true, ms: 15000, combo: 2 }).xp).toBe(20);
+    // typed × combo ×3 would be ×4.5: capped at ×3
+    expect(xpFor({ qtype: 'type', correct: true, ms: 15000, combo: 3 })).toEqual({ xp: 30, multiplier: 3 });
+    expect(xpFor({ qtype: 'type', correct: true, ms: 15000, combo: 3, lightning: true }).multiplier).toBe(6);
   });
   it('level n needs 100 × n XP', () => {
     expect(levelInfo(0)).toMatchObject({ level: 1, into: 0, need: 100 });

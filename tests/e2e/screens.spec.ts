@@ -40,6 +40,8 @@ test(`screenshots (${samples.length ? 'real samples' : 'mini fixture'})`, async 
   // a Learn round on the first pack (question + round complete)
   await studyMenu(page, 'Learn…');
   const w = win(page, 'learn');
+  // the mini fixture has no green words, and playRound answers with terms
+  if (!samples.length) await w.getByTestId('cardstyle-term').check();
   await w.getByTestId('learn-start').click();
   await expect(w.getByTestId('question')).toBeVisible();
   await shot(page, p, '04-learn-question');
@@ -51,6 +53,16 @@ test(`screenshots (${samples.length ? 'real samples' : 'mini fixture'})`, async 
   await shot(page, p, '06-timer');
   await studyMenu(page, 'Today');
   await shot(page, p, '07-today');
+  // v3 screens
+  await studyMenu(page, 'Trophies');
+  await expect(win(page, 'trophy').getByTestId('level')).toBeVisible();
+  await shot(page, p, '09-trophies');
+  await studyMenu(page, 'Pack Studio');
+  await win(page, 'studio').getByRole('option').first().click();
+  await expect(win(page, 'studio').getByTestId('studio')).toBeVisible();
+  await shot(page, p, '10-studio');
+  await studyMenu(page, 'Help');
+  await shot(page, p, '11-help');
   // the desktop with everything minimized
   await minimizeAll(page);
   await shot(page, p, '08-desktop');

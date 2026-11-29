@@ -100,13 +100,22 @@ export async function itemMenu(page: Page, item: Locator): Promise<void> {
  * Plays a Learn round with the fixture's known answers.
  * `missFirstTyped`: the first typing question gets a deliberate wrong answer.
  */
-export async function playRound(page: Page, opts: { missFirstTyped?: boolean; maxSteps?: number } = {}): Promise<{ missedId?: string; seenAgainForgotten: boolean; types: string[] }> {
+export async function playRound(page: Page, opts: { missFirstTyped?: boolean; maxSteps?: number; until?: () => Promise<boolean> } = {}): Promise<{ missedId?: string; seenAgainForgotten: boolean; types: string[]; dialogs: string[] }> {
   const w = win(page, 'learn');
   let missedId: string | undefined;
   let seenAgainForgotten = false;
   const types: string[] = [];
+  const dialogs: string[] = [];
   for (let step = 0; step < (opts.maxSteps ?? 120); step++) {
-    if (await w.getByText('Round complete!').isVisible()) return { missedId, seenAgainForgotten, types };
+    // level-up / achievement boxes (v3) pop up over the window: note them and press OK
+    const box = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'OK', exact: true }) });
+    if (await box.count()) {
+      dialogs.push((await box.first().textContent()) ?? '');
+      await box.first().getByRole('button', { name: 'OK', exact: true }).click();
+      continue;
+    }
+    if (opts.until && (await opts.until())) return { missedId, seenAgainForgotten, types, dialogs };
+    if (await w.getByText('Round complete!').isVisible()) return { missedId, seenAgainForgotten, types, dialogs };
     const cont = w.getByTestId('continue');
     if (await cont.isVisible()) {
       await cont.click();
@@ -145,6 +154,13 @@ export async function playRound(page: Page, opts: { missFirstTyped?: boolean; ma
     } else if (qtype === 'match') {
       for (const t of await w.getByTestId('match-term').all()) {
         const id = await t.getAttribute('data-card');
+        // a level-up box can pop up mid-question (Endless starts the next round at once)
+        const pop = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'OK', exact: true }) });
+        while (await pop.count()) {
+          dialogs.push((await pop.first().textContent()) ?? '');
+          await pop.first().getByRole('button', { name: 'OK', exact: true }).click();
+        }
+        if ((await t.getAttribute('disabled')) !== null || !(await t.isVisible())) continue;
         await t.click();
         await w.locator(`[data-testid="match-prompt"][data-card="${id}"]`).click();
       }

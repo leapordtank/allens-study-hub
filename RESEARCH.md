@@ -23,6 +23,11 @@ Every feature in Study Hub maps to one of these rules. A plain-language version 
 | R17 | Decoration inside the learning content distracts (seductive details); a pleasant *frame* can help motivation; disfluent fonts don't help | Rey 2012; Plass et al. 2014; Brom et al. 2018; Huff et al. 2022 | Classic chrome frame; plain document surfaces with a legible reading font for all study content |
 | R18 | Flat UIs make clickable things slower and more error-prone to find; bevelled 3D controls are clearer affordances; skeuomorphic icons are recognised better | Burmistrov et al. 2015; Urbano et al. 2020; Shen et al. 2024 | One "Classic 2000" bevelled style, minimal icon count |
 | R19 | Game elements: keep feedback and progress; never block practice when the learner struggles | Gizmo help center (mechanics); R1/R2 (retrieval must continue) | Hearts lockout turns into a break with Flashcards/Reviewer/Blurt still open; Hearts can be switched off |
+| R20 | Gamification has a small-to-medium positive effect on learning when it gives clear goals, progress and feedback; points alone and punishment/competition against others help less | Sailer & Homner 2020; Bai, Hew & Huang 2020; Zeng et al. 2024 | Levels, daily goal ring, 3 daily quests, achievements; ghost race only against last-week you; no leaderboards; nothing is ever taken away |
+| R21 | Feedback works when it is read: learners who process the correct answer learn more than when it flashes past | Butler, Karpicke & Roediger 2007; Hattie & Timperley 2007; Wisniewski et al. 2020 | Auto-advance off by default; Continue (Enter/Space/tap) after every answer; per-blank results |
+| R22 | Cued recall of key words inside the full definition (cloze) is effective retrieval, and gradually fading more cues raises difficulty as learning grows | Rawson & Dunlosky 2011; Fiorella & Mayer 2015 (generative learning); desirable difficulties, Bjork 1994 | Definition style: green words blanked, more blanks at higher boxes; the answer is never visible (audit test) |
+| R23 | Extra retrieval before the due date doesn't harm long-term retention, but very early repetitions add little spacing benefit | Cepeda et al. 2006; Kornell 2009 | Early-review rule: practice ahead any time; a card only moves up a box if at least half its gap has passed |
+| R24 | Sleep after study helps retention; late-night study cuts sleep | Diekelmann & Born 2010; Okano et al. 2019 | Gentle bedtime banner after 11 pm (changeable), never a lockout |
 
 ## Where each rule lives in the code
 
@@ -35,3 +40,7 @@ Every feature in Study Hub maps to one of these rules. A plain-language version 
 - R13: `src/core/timer.ts`, `src/os/timerService.ts`, `src/apps/Timer/Timer.tsx`
 - R16, R17, R18: `src/styles/*.css`, `src/os/icons`, `tests/unit/contrast.test.ts`
 - R19: `src/core/rewards.ts`, the "Out of hearts" dialog in `src/apps/Learn/Round.tsx`
+- R20, R24: `src/core/gamify.ts`, `src/apps/Trophies/Trophies.tsx`, `src/apps/Today/Today.tsx`
+- R21: `src/apps/Learn/Round.tsx` (Continue), `src/db/schema.ts` (v3 migration turns auto-advance off)
+- R22: `src/core/highlights.ts`, `src/core/defcards.ts`, `src/core/audit.ts`, `tests/unit/audit.test.ts`
+- R23: `scheduleAfterSession(..., { early })` in `src/core/scheduler.ts`

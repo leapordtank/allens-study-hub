@@ -24,6 +24,24 @@ Judgment calls made while building, where the spec left room or something had to
 - **Study menu / tray** live in `os/Taskbar.tsx`, and the menu with its side band is in `os/ContextMenu.tsx` (shared with context menus), instead of separate `StartMenu.tsx` / `Tray.tsx` files.
 - **Share target.** The service worker (`public/share-target.js`, imported into the Workbox worker) stores shared files in a cache and opens `#/open/shared`; the Import window picks them up. File handlers use `launchQueue` when available.
 
+## v3 (Pack Studio, Definition cards, healthy gamification)
+
+- **Database v3** adds no tables; the upgrade only sets auto-advance to 0 (Continue) and shows a one-time note (toast + Help). Packs and progress are untouched (unit test: v2 → v3 migration).
+- **Desktop icons: 7** (Pack Studio added). The v2 rule said ≤ 6; making packs is a main v3 feature, so it gets an icon. The e2e test allows 7.
+- **Definition style is the default.** Cards with no usable green words (no `highlights`, no term inside the prompt, no bold phrase) fall back to Term style for that card instead of inventing blanks.
+- **Blank count by box:** box 0 → 1 blank, box 1–2 → 2, box 3+ → 3 (never more than the card has). Blanks rotate so he doesn't always see the same one.
+- **True/False on definition cards** shows a candidate word for blank [1]. The candidate may be the right answer (that's the point of T/F), so the audit treats it as allowed text; the passage itself never shows an answer.
+- **XP balance:** typing bonus × combo is capped at ×3 (Lightning still doubles), so one fast round doesn't blow past the daily goal. Level n needs 100 × n XP.
+- **Quests:** 3 a day from a fixed pool, chosen by a hash of the date (same quests on phone and laptop). The Recite quest counts 5 definitions checked.
+- **Ghost race** compares this week (from Monday) with the same days last week. Only against himself, no leaderboards.
+- **Daily reminder** only fires while Study Hub is open (or installed and running) at that time: there is no server for push. It's off by default.
+- **Bedtime nudge** is a banner in Learn after the chosen time (23:00 by default). It never blocks studying.
+- **Early review:** practising a card early is logged and can still fix a lapse, but it moves up a box only if ≥ 50% of its gap has passed.
+- **Side pictures** share one column sized `clamp(96px, 28%, 260px)` (wide pictures get a wider column) so text lines up; under 520 px the picture stacks below the text.
+- **Pack Studio card ids:** editing a card's term/prompt changes its content id; on save the old progress, edits and logs move to the new id (`carryCardId`).
+- **Word export** (`docx` library) is loaded only when he exports, so the main bundle stays small.
+- **The timer chime** now plays before the quest/focus bookkeeping, so it isn't delayed on slow phones.
+
 ## Accessibility and colours
 
 - **Inactive title bar** starts at `#6E6E6E` instead of `#808080`, so its white text reaches 4.5:1.
