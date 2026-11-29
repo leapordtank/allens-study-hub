@@ -30,6 +30,12 @@ export function autoHighlights(card: Pick<Card, 'term' | 'prompt'>, boldWords: s
   return [stripMarkup(card.term), ...pick];
 }
 
+/** Auto-picked key words of a definition (never the term): numbers, proper nouns, bold words, the longest word. */
+export function autoPicks(card: Pick<Card, 'term' | 'prompt'>, boldWords: string[] = []): string[] {
+  const t = normalize(stripMarkup(card.term));
+  return autoHighlights(card, boldWords).filter((h) => h && normalize(h) !== t);
+}
+
 /** The definition highlights (everything except the term). */
 export function defHighlights(card: Pick<Card, 'term'>, hl: string[]): string[] {
   const t = normalize(stripMarkup(card.term));
@@ -234,7 +240,7 @@ export function defaultHighlights(card: Pick<Card, 'term' | 'prompt' | 'highligh
   const own = filterHighlights(card.highlights, card);
   if (own.length) return own;
   const term = stripMarkup(card.term);
-  if (containsPhrase(stripMarkup(card.prompt), term.replace(/\([^)]*\)/g, ' ').trim() || term)) return [term.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()];
+  if (term && containsPhrase(stripMarkup(card.prompt), term.replace(/\([^)]*\)/g, ' ').trim() || term)) return [term.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()];
   if (linkedDefMarkup) return filterHighlights(boldWordsIn(linkedDefMarkup), card);
   return [];
 }

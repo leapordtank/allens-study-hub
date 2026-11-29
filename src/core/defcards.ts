@@ -1,6 +1,7 @@
 // Gizmo-style "definition" cards: the card shown as one passage with its green words blanked.
 // Progressive blanking: box 0 → 1 blank, box 1–2 → up to 2, box ≥ 3 → all (max 3). Blanks rotate.
 import type { Card } from '../types';
+import { isTermless } from './cardinfo';
 import { stripMarkup } from './markup';
 import { normalize } from './normalize';
 import { answerVariants, blankAll, blankNumbered, containsPhrase } from './highlights';
@@ -13,7 +14,12 @@ export interface Blank {
   answer: string;
   /** when the blank is the card's term, its alts / variants are accepted too */
   alts?: string[];
+  /** hidden but not asked in this question (multiple choice / true-false test one blank): drawn as a grey mask */
+  mask?: boolean;
 }
+
+/** The blanks a question actually asks (masked ones are hidden but not asked). */
+export const askedBlanks = (blanks: Blank[]): Blank[] => blanks.filter((b) => !b.mask);
 
 export interface DefPassage {
   label: string | null; // term line (small caps), already blanked; null when the term is itself a highlight
@@ -26,9 +32,9 @@ export function blankCount(box: number, available: number): number {
   return Math.max(0, Math.min(want, available, 3));
 }
 
-/** Pick which highlights to blank: count by box, rotating the start each time the card is seen. */
-export function chooseBlanks(hl: string[], box: number, seen: number): string[] {
-  const n = blankCount(box, hl.length);
+/** Pick which highlights to blank: count by box (or every one when `all`), rotating the start each time the card is seen. */
+export function chooseBlanks(hl: string[], box: number, seen: number, opts: { all?: boolean } = {}): string[] {
+  const n = opts.all ? hl.length : blankCount(box, hl.length);
   if (!n) return [];
   const start = hl.length ? seen % hl.length : 0;
   const out: string[] = [];
@@ -59,13 +65,14 @@ export function termIsHighlight(card: Card, hl: string[]): boolean {
 }
 
 /** Build the passage for a card with the chosen highlights blanked (every occurrence, every variant). */
-export function buildPassage(card: Card, hl: string[], chosen: string[]): DefPassage {
+export function buildPassage(card: Card, hl: string[], chosen: string[], opts: { hideTerm?: boolean } = {}): DefPassage {
   const blanks = chosen.map((h, i) => blankOf(card, h, i + 1));
   const answers = blanks.map((b) => ({ answer: b.answer, alts: b.alts }));
   const prompt = stripMarkup(card.prompt);
   const term = stripMarkup(card.term);
   let label: string | null = term;
-  if (termIsHighlight(card, hl)) {
+  if (opts.hideTerm || isTermless(card)) label = null;
+  else if (termIsHighlight(card, hl)) {
     // the term is a green word: only show the label when its blank has nowhere else to go
     const termBlank = blanks.find((b) => b.alts);
     label = termBlank && !containsPhrase(prompt, termBlank.answer) ? blankNumbered(term, answers) : null;
@@ -114,8 +121,8 @@ function shuffle<T>(a: T[], rng: Rng): T[] {
 const words = (s: string) => normalize(s).split(' ').filter(Boolean).length;
 
 /** Distractors: other cards' highlights from the same lesson first, similar length and word count. */
-export function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, n = 3): string[] {
-  const bad = new Set(answerVariants(answer.answer, answer.alts).map(normalize));
+export function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, n = 3, avoid: string[] = []): string[] {
+  const bad = new Set([...answerVariants(answer.answer, answer.alts), ...avoid].map(normalize));
   const tooClose = (v: string) => {
     const nv = normalize(v);
     if (!nv || bad.has(nv)) return true;
@@ -145,21 +152,34 @@ export function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c:
   return picked;
 }
 
-export function buildDefMc(card: Card, passage: DefPassage, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random): DefMcQ | null {
-  // multiple choice tests one blank: keep only the first, put the others back
+export interface DefOpts {
+  /** every green word stays hidden: the blanks that are not asked become grey masks */
+  hideAll?: boolean;
+  hideTerm?: boolean;
+}
+
+/** One blank is asked; the others are masked (hideAll) or shown again (old behaviour). */
+function oneAsked(card: Card, passage: DefPassage, hlOf: (c: Card) => string[], o: DefOpts): DefPassage {
+  const b = passage.blanks[0];
+  if (o.hideAll) return { ...passage, blanks: passage.blanks.map((x, i) => (i ? { ...x, mask: true } : x)) };
+  return buildPassage(card, hlOf(card), [b.answer], { hideTerm: o.hideTerm });
+}
+
+export function buildDefMc(card: Card, passage: DefPassage, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, o: DefOpts = {}): DefMcQ | null {
+  // multiple choice tests one blank
   const b = passage.blanks[0];
   if (!b) return null;
-  const one = buildPassage(card, hlOf(card), [b.answer]);
-  const ds = defDistractors(card, b, all, hlOf, rng);
+  const one = oneAsked(card, passage, hlOf, o);
+  const ds = defDistractors(card, b, all, hlOf, rng, 3, passage.blanks.slice(1).map((x) => x.answer));
   if (ds.length < 1) return null;
   return { type: 'dmc', passage: one, options: shuffle([b.answer, ...ds], rng), answer: b.answer };
 }
 
-export function buildDefTf(card: Card, passage: DefPassage, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random): DefTfQ {
+export function buildDefTf(card: Card, passage: DefPassage, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, o: DefOpts = {}): DefTfQ {
   const b = passage.blanks[0];
-  const one = buildPassage(card, hlOf(card), [b.answer]);
+  const one = oneAsked(card, passage, hlOf, o);
   if (rng() < 0.5) {
-    const d = defDistractors(card, b, all, hlOf, rng, 1)[0];
+    const d = defDistractors(card, b, all, hlOf, rng, 1, passage.blanks.slice(1).map((x) => x.answer))[0];
     if (d) return { type: 'dtf', passage: one, candidate: d, truth: false };
   }
   return { type: 'dtf', passage: one, candidate: b.answer, truth: true };
@@ -177,7 +197,7 @@ export function buildDefType(passage: DefPassage): DefTypeQ {
 }
 
 /** Match: up to 5 cards, one blank each. Every prompt blanks ALL pair answers so none leaks another. */
-export function buildDefMatch(cards: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random): DefMatchQ | null {
+export function buildDefMatch(cards: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, o: DefOpts = {}): DefMatchQ | null {
   const seen = new Set<string>();
   const chosen: { card: Card; answer: string; alts?: string[] }[] = [];
   for (const c of cards) {
@@ -190,8 +210,10 @@ export function buildDefMatch(cards: Card[], hlOf: (c: Card) => string[], rng: R
   }
   if (chosen.length < 3) return null;
   const allAnswers = chosen.map((x) => ({ answer: x.answer, alts: x.alts }));
+  // hideAll: the other green words of these cards are hidden too
+  if (o.hideAll) for (const x of chosen) for (const h of hlOf(x.card)) if (!allAnswers.some((a) => normalize(a.answer) === normalize(h))) allAnswers.push({ answer: h, alts: undefined });
   const pairs = chosen.map((x) => {
-    const label = termIsHighlight(x.card, hlOf(x.card)) ? '' : `${stripMarkup(x.card.term)}: `;
+    const label = o.hideTerm || isTermless(x.card) || termIsHighlight(x.card, hlOf(x.card)) ? '' : `${stripMarkup(x.card.term)}: `;
     const full = blankAll(label + stripMarkup(x.card.prompt), allAnswers);
     return { cardId: x.card.id, answer: x.answer, prompt: truncate(full), full };
   });

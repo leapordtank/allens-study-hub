@@ -230,11 +230,6 @@ mark.find.is-current {
 .prompt--long {
   font-size: 1em;
 }
-.blank {
-  display: inline-block;
-  min-width: 3em;
-  border-bottom: 2px solid currentColor;
-}
 .opts {
   display: grid;
   gap: 6px;
@@ -505,6 +500,12 @@ mark.find.is-current {
   margin: 0 2px;
   text-align: left;
   line-height: 1.1;
+}
+/* hidden but not asked in this question (multiple choice / true-false): grey, not interactive */
+.blank--mask {
+  opacity: 0.55;
+  border-bottom-style: dashed;
+  pointer-events: none;
 }
 .blank-badge {
   display: inline-grid;

@@ -30,7 +30,7 @@ import {
   orderingSources,
   type Question,
 } from '../../core/questions';
-import { blankAll, chooseBlank, defaultHighlights } from '../../core/highlights';
+import { autoPicks, blankAll, boldWordsIn, chooseBlank, defaultHighlights } from '../../core/highlights';
 import {
   blankHints,
   blankPassageText,
@@ -40,12 +40,14 @@ import {
   buildDefTf,
   buildDefType,
   buildPassage,
+  askedBlanks,
   chooseBlanks,
   gradeBlanks,
   type Blank,
   type DefQuestion,
 } from '../../core/defcards';
 import { addXp, comboMult, pastBedtime } from '../../core/gamify';
+import { defOnly, packStyle } from '../../core/cardinfo';
 import { isDue } from '../../core/scheduler';
 import { lessonDefs } from '../../core/blocks';
 import { accepted, gradeLong, gradeShort } from '../../core/grade';
@@ -85,6 +87,8 @@ interface Turn {
   hintText?: string;
   /** definition style: the blanks this question hides */
   blanks?: Blank[];
+  /** the green words were picked by the app (the card has none of its own) */
+  autoPicked?: boolean;
   early: boolean;
 }
 
@@ -214,7 +218,18 @@ export function RoundRunner({
       for (const d of lessonDefs(l, pack.data.cards)) if (d.cardId) m.set(d.cardId, d.def.map((b) => ('text' in b && typeof b.text === 'string' ? b.text : '')).join(' '));
     return m;
   }, [pack]);
-  const hlOf = useCallback((c: Card): string[] => edits.current.get(c.id) ?? defaultHighlights(c, defMarkup.get(c.id)), [defMarkup]);
+  const style = packStyle(pack.data, settings.studyStyle);
+  const hideAll = settings.hideAllGreen;
+  /** own green words, else default ones; `auto` = nothing of his, so the app picks key words */
+  const hlInfo = useCallback(
+    (c: Card): { hl: string[]; auto: boolean } => {
+      const own = edits.current.get(c.id) ?? defaultHighlights(c, defMarkup.get(c.id));
+      if (own.length) return { hl: own, auto: false };
+      return { hl: autoPicks(c, boldWordsIn(defMarkup.get(c.id) ?? '')).slice(0, 3), auto: true };
+    },
+    [defMarkup],
+  );
+  const hlOf = useCallback((c: Card): string[] => hlInfo(c).hl, [hlInfo]);
   const saveRef = useRef(save);
   saveRef.current = save;
   useEffect(() => () => void saveRef.current(roundRef.current), []);
@@ -265,24 +280,27 @@ export function RoundRunner({
       let qtype = pickType(r, rc, dirAnswer);
 
       // Definition (Gizmo) style: the card as one passage with its green words blanked
-      const hl = cfg.cardStyle === 'definition' && rc.dir === 'term' ? hlOf(card) : [];
+      const onlyDef = defOnly(card, style);
+      const info = (cfg.cardStyle === 'definition' || onlyDef) && (rc.dir === 'term' || onlyDef) ? hlInfo(card) : { hl: [] as string[], auto: false };
+      const hl = info.hl;
       if (hl.length && qtype !== 'order') {
-        const chosen = chooseBlanks(hl, rc.box, (st0?.seen ?? 0) + rc.tries);
-        const passage = buildPassage(card, hl, chosen);
+        const chosen = chooseBlanks(hl, rc.box, (st0?.seen ?? 0) + rc.tries, { all: hideAll });
+        const passage = buildPassage(card, hl, chosen, { hideTerm: onlyDef });
+        const dopts = { hideAll, hideTerm: onlyDef };
         let dq: DefQuestion | null = null;
-        if (qtype === 'mc') dq = buildDefMc(card, passage, pack.data.cards, hlOf);
-        else if (qtype === 'tf') dq = buildDefTf(card, passage, pack.data.cards, hlOf);
-        else if (qtype === 'match') dq = buildDefMatch([card, ...pool.filter((c) => c.id !== card.id)], hlOf);
+        if (qtype === 'mc') dq = buildDefMc(card, passage, pack.data.cards, hlOf, Math.random, dopts);
+        else if (qtype === 'tf') dq = buildDefTf(card, passage, pack.data.cards, hlOf, Math.random, dopts);
+        else if (qtype === 'match') dq = buildDefMatch([card, ...pool.filter((c) => c.id !== card.id)], hlOf, Math.random, dopts);
         else if (qtype === 'flip') dq = buildDefFlip(card, passage);
         if (!dq) {
           qtype = r.opts.style === 'flash' || (r.opts.style === 'mc' && qtype === 'mc') ? 'flip' : 'type';
           dq = qtype === 'flip' ? buildDefFlip(card, passage) : buildDefType(passage);
         }
         if (qtype === 'type') dq = buildDefType(passage);
-        const blanks = dq.type === 'dmatch' ? undefined : dq.passage.blanks;
+        const blanks = dq.type === 'dmatch' ? undefined : askedBlanks(dq.passage.blanks);
         const lightning = lightningOn && isLightning(r, rc, qtype, answerOf(dq));
         setTypedMulti(blanks ? blanks.map(() => '') : []);
-        setTurn({ cardId: card.id, qtype, q: dq, lightning, startedAt: Date.now(), revealOptions: !hideOptions, removed: [], blanks, early });
+        setTurn({ cardId: card.id, qtype, q: dq, lightning, startedAt: Date.now(), revealOptions: !hideOptions, removed: [], blanks, early, autoPicked: info.auto });
         return;
       }
 
@@ -310,7 +328,7 @@ export function RoundRunner({
       const lightning = lightningOn && isLightning(r, rc, qtype, answerOf(q));
       setTurn({ cardId: card.id, qtype, q, lightning, startedAt: Date.now(), revealOptions: !hideOptions, removed: [], early });
     },
-    [cards, pack, pool, hideOptions, lightningOn, orderSrc, save, onDone, stats, cfg.cardStyle, hlOf],
+    [cards, pack, pool, hideOptions, lightningOn, orderSrc, save, onDone, stats, cfg.cardStyle, hlOf, hlInfo, style, hideAll],
   );
 
   useEffect(() => {
@@ -555,13 +573,16 @@ export function RoundRunner({
       if (wrong.length) setTurn({ ...turn, removed: [...turn.removed, wrong[Math.floor(Math.random() * wrong.length)]], revealOptions: true });
     } else if (q.type === 'dtype') {
       // letter masks only for the blanked words
-      setTurn({ ...turn, hintText: blankHints(q.passage.blanks).map((h, i) => `[${i + 1}] ${h}`).join('   ') });
+      setTurn({ ...turn, hintText: (() => {
+          const asked = askedBlanks(q.passage.blanks);
+          return blankHints(asked).map((h, i) => `[${asked[i].n}] ${h}`).join('   ');
+        })() });
     } else setTurn({ ...turn, hintText: hintMask(answerOf(q)) });
   };
 
   const passage = card && explain ? findPassage(pack.data, card) : null;
   // Explain before answering shows the passage with the same blanks; in full only after answering
-  const explainText = passage ? (fb ? passage.text : turn.blanks ? blankPassageText(passage.text, turn.blanks) : blankAll(passage.text, card ? [{ answer: stripMarkup(card.term), alts: card.alts }] : [])) : '';
+  const explainText = passage ? (fb ? passage.text : turn.q && 'passage' in turn.q ? blankPassageText(passage.text, turn.q.passage.blanks) : blankAll(passage.text, card && stripMarkup(card.term) ? [{ answer: stripMarkup(card.term), alts: card.alts }] : [])) : '';
   const mult = comboMult(combo);
   const strip = focus ? (
     // focus mode: the strip collapses to a thin progress line
@@ -639,6 +660,7 @@ export function RoundRunner({
         {def ? (
           <DefQuestionView
             key={turn.startedAt}
+            packId={pack.id}
             q={q}
             fb={fb}
             turn={turn}
@@ -746,8 +768,10 @@ function DefQuestionView({
   heartsOn,
   rewards,
   persistRewards,
+  packId,
 }: {
   q: DefQuestion;
+  packId: string;
   fb: Fb | null;
   turn: Turn;
   typed: string[];
@@ -831,12 +855,20 @@ function DefQuestionView({
     <div className="defcard" data-testid="def-passage">
       {p.label !== null && (
         <div className="defcard__label" data-testid="def-label">
-          {showAnswers ? <Passage text={p.label} fill={p.blanks} /> : <Passage text={p.label} />}
+          {showAnswers ? <Passage text={p.label} fill={p.blanks} /> : <Passage text={p.label} blanks={p.blanks} />}
         </div>
       )}
       <p className={`prompt${p.text.length > 200 ? ' prompt--long' : ''}`} data-testid="prompt">
-        {showAnswers ? <Passage text={p.text} fill={p.blanks} /> : <Passage text={p.text} />}
+        {showAnswers ? <Passage text={p.text} fill={p.blanks} /> : <Passage text={p.text} blanks={p.blanks} />}
       </p>
+      {turn.autoPicked && !showAnswers && (
+        <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.85em' }} data-testid="auto-picked">
+          Key words auto-picked.{' '}
+          <button className="btn btn--small" onClick={() => open('cardeditor', { packId })}>
+            Edit?
+          </button>
+        </p>
+      )}
     </div>
   );
   switch (q.type) {
@@ -966,7 +998,7 @@ function DefQuestionView({
 }
 
 /** Passage text with "[n] ____" rendered as blank badges; `fill` puts the answers back in green. */
-function Passage({ text, fill }: { text: string; fill?: Blank[] }): ReactElement {
+function Passage({ text, fill, blanks }: { text: string; fill?: Blank[]; blanks?: Blank[] }): ReactElement {
   const parts = text.split(/(\[\d+\] ____|____)/);
   return (
     <>
@@ -979,6 +1011,10 @@ function Passage({ text, fill }: { text: string; fill?: Blank[] }): ReactElement
             <mark key={i} className="hl">
               {b.answer}
             </mark>
+          ) : blanks?.find((x) => x.n === n)?.mask ? (
+            <span key={i} className="blank blank--mask" aria-label={`hidden word ${n}, not asked`}>
+              <span className="blank-badge">{n}</span>
+            </span>
           ) : (
             <span key={i} className="blank" aria-label={`blank ${n}`}>
               <span className="blank-badge">{n}</span>

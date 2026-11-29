@@ -18,7 +18,7 @@ export type Block = (
   | { type: 'list'; items: { text: Markup; level: number }[]; count?: boolean }
   | { type: 'defs'; items: DefItem[] }
   | { type: 'table'; firstCol: boolean; head: Block[][]; rows: Block[][][]; cover?: number[] }
-  | { type: 'image'; src: string; width: number; alt?: string }
+  | { type: 'image'; src: string; width: number; caption?: string; alt?: string }
   | { type: 'side'; text: Block[]; images: string[] }
   | { type: 'row'; cols: Block[][] }
 ) & { exclude?: StudyMode[] };
@@ -34,6 +34,8 @@ export interface Lesson {
 
 export type CardKind = 'D' | 'Q';
 
+export type StudyStyle = 'defonly' | 'termdef';
+
 export interface Card {
   id: string;
   lesson: string;
@@ -48,7 +50,9 @@ export interface Card {
 
 export interface ReviewPack {
   format: 'reviewpack';
-  version: 1;
+  version: 1 | 2;
+  /** how this pack is studied: 'defonly' = only the definition with green words hidden (no term) */
+  studyStyle?: StudyStyle;
   id: string;
   title: string;
   subject: string;
@@ -166,6 +170,11 @@ export interface PackRecord {
 export type AnswerWith = 'term' | 'definition' | 'both';
 export type AnswerStyle = 'mixed' | 'mc' | 'type' | 'flash';
 export type CardStyle = 'definition' | 'term';
+export type CoverSide = 'terms' | 'defs' | 'keys' | 'both';
+export interface CoverPref {
+  side: CoverSide;
+  level: 1 | 2 | 3;
+}
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark';
@@ -193,6 +202,14 @@ export interface Settings {
   goalXp: number;
   reminder: string; // HH:MM, empty = off
   boldHighlights: boolean;
+  /** never leave a green word visible in a question (Gizmo sometimes does) */
+  hideAllGreen: boolean;
+  /** global default for packs without their own setting */
+  studyStyle: StudyStyle;
+  /** "Keep it simple": hides coins, shop, hearts, quests, ghost race, trophies, levels */
+  simple: boolean;
+  /** Cover side and level, remembered per pack id */
+  cover: Record<string, CoverPref>;
   autoAdvanceNoteSeen?: boolean;
   lastBackup?: number;
   backupDismissed?: number;
@@ -222,5 +239,9 @@ export const DEFAULT_SETTINGS: Settings = {
   bedtime: '23:00',
   goalXp: 150,
   reminder: '',
-  boldHighlights: false,
+  boldHighlights: true,
+  hideAllGreen: true,
+  studyStyle: 'termdef',
+  simple: true,
+  cover: {},
 };

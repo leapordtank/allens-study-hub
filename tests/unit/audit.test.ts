@@ -163,6 +163,53 @@ describe.each(loadPacks())('answer-hiding audit: $name', ({ pack }) => {
     expect(bad).toEqual([]);
   });
 
+  it('hideAllGreen: no green word of the card is visible in any question, hint, label or explain', () => {
+    const bad2: string[] = [];
+    const seeAll = (label: string, q: Parameters<typeof visibleStrings>[0] | null, all: string[], extra: string[] = []) => {
+      if (!q) return;
+      const specs = all.map((answer) => ({ answer }));
+      // the tested option of a multiple-choice question is allowed in the options (it is the answer)
+      const l = leaks(visibleStrings(q, extra), specs);
+      if (l.length) bad2.push(`${label}: "${l[0].answer}" visible in "${l[0].text.slice(0, 80)}"`);
+    };
+    for (const c of cards) {
+      const hl = hlOf(c);
+      if (!hl.length) continue;
+      for (const hideTerm of [false, true]) {
+        for (const box of [0, 1, 2, 3, 5]) {
+          for (let seen = 0; seen < Math.max(2, hl.length); seen++) {
+            const chosen = chooseBlanks(hl, box, seen, { all: true });
+            expect(chosen.length).toBeGreaterThan(0);
+            const p = buildPassage(c, hl, chosen, { hideTerm });
+            const o = { hideAll: true, hideTerm };
+            const every = chosen; // all green words (after the overlap rule)
+            const explain = findPassage(pack, c);
+            const extra = [explain ? blankPassageText(explain.text, p.blanks) : '', ...blankHints(p.blanks).map((h) => h.replace(/^\S/, ''))];
+            seeAll(`dtype ${c.term}`, buildDefType(p), every, extra);
+            seeAll(`dflip ${c.term}`, buildDefFlip(c, p), every);
+            for (let k = 0; k < 3; k++) {
+              const mc = buildDefMc(c, p, cards, hlOf, seq([k / 3, 0.5]), o);
+              // options may contain the asked answer only
+              if (mc) seeAll(`dmc ${c.term}`, { ...mc, options: mc.options.filter((x) => x !== mc.answer) }, every);
+              seeAll(`dtf ${c.term}`, buildDefTf(c, p, cards, hlOf, seq([k / 3, 0.2]), o), every);
+            }
+          }
+        }
+      }
+    }
+    const byLesson = new Map<string, Card[]>();
+    cards.forEach((c) => byLesson.set(c.lesson, [...(byLesson.get(c.lesson) ?? []), c]));
+    for (const group of byLesson.values())
+      for (let i = 0; i < group.length; i += 3) {
+        const slice = group.slice(i, i + 5);
+        const m = buildDefMatch(slice, hlOf, Math.random, { hideAll: true });
+        if (!m) continue;
+        const ids = new Set(m.pairs.map((x) => x.cardId));
+        seeAll('dmatch', m, slice.filter((c) => ids.has(c.id)).flatMap(hlOf));
+      }
+    expect(bad2).toEqual([]);
+  });
+
   it('every reviewer block text is searchable (sanity)', () => {
     expect(pack.lessons.every((l) => l.blocks.every((b) => typeof blockText(b) === 'string'))).toBe(true);
   });

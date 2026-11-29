@@ -31,7 +31,13 @@ function cleanBlock(b: Record<string, unknown>, w: string[]): Block {
   if (ex) out.exclude = ex;
   if (out.type === 'list' && b.count === true) out.count = true;
   if (out.type === 'table' && Array.isArray(b.cover)) out.cover = b.cover.map(Number).filter((n) => Number.isInteger(n) && n >= 0);
-  if (out.type === 'image' && typeof b.alt === 'string' && b.alt.trim()) out.alt = b.alt.trim();
+  if (out.type === 'image') {
+    // v2: caption is the visible text, alt the hidden description. v1 used alt as the visible caption.
+    const cap = typeof b.caption === 'string' ? b.caption.trim() : '';
+    const alt = typeof b.alt === 'string' ? b.alt.trim() : '';
+    if (cap || alt) out.caption = cap || alt;
+    if (alt || cap) out.alt = alt || cap;
+  }
   return out;
 }
 
@@ -99,7 +105,8 @@ export function validateReviewPack(v: unknown): PackResult {
     if (!isObj(c)) continue;
     const term = str(c.term).trim();
     const prompt = str(c.prompt).trim();
-    if (!term || !prompt) {
+    // v2: a card may have no term when it has green words (definition only)
+    if (!prompt || (!term && !filterHighlights(c.highlights, { term: '', prompt }).length)) {
       dropped++;
       continue;
     }
@@ -114,13 +121,14 @@ export function validateReviewPack(v: unknown): PackResult {
     const ex = cleanExclude(c.exclude);
     cards.push({ id, lesson, kind, term, prompt, ...(alts && alts.length ? { alts } : {}), ...(highlights.length ? { highlights } : {}), ...(ex ? { exclude: ex } : {}) });
   }
-  if (dropped) warnings.push(`${dropped} card${dropped === 1 ? '' : 's'} had no term or prompt and were skipped.`);
+  if (dropped) warnings.push(`${dropped} card${dropped === 1 ? '' : 's'} had no definition (or no term and no green words) and were skipped.`);
   const images: Record<string, string> = {};
   if (isObj(v.images)) for (const [k, val] of Object.entries(v.images)) if (typeof val === 'string') images[k] = val;
   const title = str(v.title) || 'Untitled reviewer';
   const pack: ReviewPack = {
     format: 'reviewpack',
-    version: 1,
+    version: v.version === 2 ? 2 : 1,
+    ...(v.studyStyle === 'defonly' || v.studyStyle === 'termdef' ? { studyStyle: v.studyStyle } : {}),
     id: str(v.id) || slugify(title),
     title,
     subject: str(v.subject),
