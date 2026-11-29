@@ -1,0 +1,55 @@
+/* Dark mode: the same chrome in charcoal with a deep-blue title bar. */
+:root[data-mode='dark'] {
+  --face: #2b2b2b;
+  --highlight: #4a4a4a;
+  --light: #3a3a3a;
+  --shadow: #1a1a1a;
+  --dark-shadow: #000000;
+  --text: #e8e8e8;
+  --text-muted: #b4b4b4;
+  --desktop: #1b2a3a;
+  --desktop-text: #ffffff;
+  --title-a: #0b1f4d;
+  --title-b: #2e5a9c;
+  --title-text: #ffffff;
+  --title-in-a: #3a3a3a;
+  --title-in-b: #555555;
+  --title-in-text: #e0e0e0;
+  --sel: #2e5a9c;
+  --sel-text: #ffffff;
+  --doc: #161616;
+  --doc-text: #ededed;
+  --doc-muted: #b0b0b0;
+  --field: #1e1e1e;
+  --field-text: #ededed;
+  --link: #8ab4ff;
+  --tooltip: #3a3a2a;
+  --tooltip-text: #f2f2e0;
+  --success: #5fd35f;
+  --error: #ff7b7b;
+  --green-hl: #1f5a2a;
+  --green-hl-text: #f0fff0;
+  --red-bg: #3d1f1f;
+  --green-bg: #1d3a22;
+  --note: #8fb4f5;
+  --rule: #3a3a3a;
+  --cover-bg: #22283a;
+  --cover-text: #c7d4ff;
+  --progress: #5b8ee6;
+  --heart: #ff6b6b;
+  --super-heart: #7fb2ff;
+  --focus-dot: #ff6b6b;
+  --break-dot: #5fd35f;
+  color-scheme: dark;
+}
+:root[data-mode='dark'] .check input[type='checkbox']:checked {
+  background: var(--field)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' shape-rendering='crispEdges'%3E%3Cpath d='M3 5h1v1h1v1h1V6h1V5h1V4h1V3h1v3H9v1H8v1H7v1H6v1H5V9H4V8H3z' fill='%23eee'/%3E%3C/svg%3E")
+    no-repeat center;
+}
+:root[data-mode='dark'] .selectwrap::after {
+  border-top-color: var(--text);
+}
+:root[data-mode='dark'] .mbar .m-learning {
+  background: #c9a227;
+}

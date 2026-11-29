@@ -1,8 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './fonts.css';
-import './themes.css';
-import './styles.css';
+import './styles/fonts.css';
+import './styles/chrome.css';
+import './styles/dark.css';
+import './styles/window.css';
+import './styles/desktop.css';
+import './styles/document.css';
 import { App } from './App';
 import { registerSW } from 'virtual:pwa-register';
 

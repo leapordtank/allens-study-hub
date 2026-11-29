@@ -1,0 +1,285 @@
+/* Windows, menus, message boxes. */
+.win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--face);
+  color: var(--text);
+  box-shadow: var(--raised);
+  padding: 3px;
+  min-width: 320px;
+  min-height: 240px;
+}
+.win.is-max {
+  inset: 0 0 var(--taskbar-h) 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+.win.is-min {
+  display: none;
+}
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--title-h);
+  padding: 0 2px 0 3px;
+  background: linear-gradient(90deg, var(--title-in-a), var(--title-in-b));
+  color: var(--title-in-text);
+  font-weight: bold;
+  user-select: none;
+  touch-action: none;
+  flex: none;
+}
+.win.is-active .titlebar {
+  background: linear-gradient(90deg, var(--title-a), var(--title-b));
+  color: var(--title-text);
+}
+/* keeps white title text readable where the gradient gets light */
+.titlebar__text {
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.85), 1px 1px 1px rgba(0, 0, 0, 0.6);
+}
+.titlebar__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tbtn {
+  width: 16px;
+  height: 14px;
+  min-width: 0;
+  padding: 0;
+  background: var(--face);
+  color: var(--text);
+  border: 0;
+  box-shadow: var(--raised);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+.tbtn:active {
+  box-shadow: var(--sunken);
+}
+.tbtn + .tbtn:last-child {
+  margin-left: 2px;
+}
+@media (max-width: 899px) {
+  .tbtn {
+    width: 36px;
+    height: 28px;
+  }
+  .win {
+    min-width: 0;
+    padding: 2px;
+  }
+}
+.menubar {
+  display: flex;
+  gap: 0;
+  padding: 1px 0;
+  flex: none;
+}
+.menubar > button {
+  background: transparent;
+  border: 0;
+  padding: 2px 7px;
+  cursor: pointer;
+  min-height: 20px;
+}
+.menubar > button:hover,
+.menubar > button[aria-expanded='true'] {
+  background: var(--sel);
+  color: var(--sel-text);
+}
+.toolbar {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 3px 2px;
+  flex-wrap: wrap;
+  flex: none;
+  border-bottom: 1px solid var(--shadow);
+  box-shadow: 0 1px var(--highlight);
+  margin-bottom: 3px;
+}
+.winbody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.winbody--pad {
+  padding: 8px;
+}
+.statusbar {
+  display: flex;
+  gap: 3px;
+  margin-top: 3px;
+  flex: none;
+}
+.statusbar > span {
+  flex: 1;
+  padding: 2px 4px;
+  box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--highlight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 0 50%, var(--shadow) 50% 56%, transparent 56% 64%, var(--shadow) 64% 70%, transparent 70% 78%, var(--shadow) 78% 84%, transparent 84%);
+  touch-action: none;
+}
+.edge {
+  position: absolute;
+  touch-action: none;
+}
+.edge--r {
+  top: 0;
+  right: -3px;
+  width: 6px;
+  bottom: 14px;
+  cursor: ew-resize;
+}
+.edge--b {
+  left: 0;
+  right: 14px;
+  bottom: -3px;
+  height: 6px;
+  cursor: ns-resize;
+}
+.edge--l {
+  top: 0;
+  left: -3px;
+  width: 6px;
+  bottom: 0;
+  cursor: ew-resize;
+}
+
+/* menus (Study menu, context menus, menu bar drop-downs) */
+.menu {
+  position: fixed;
+  z-index: 8000;
+  min-width: 170px;
+  background: var(--face);
+  color: var(--text);
+  box-shadow: var(--raised), 2px 2px 0 rgba(0, 0, 0, 0.35);
+  padding: 3px;
+  max-height: calc(100dvh - var(--taskbar-h));
+  overflow-y: auto;
+}
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 22px;
+  padding: 2px 18px 2px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+@media (max-width: 899px) {
+  .menu__item {
+    min-height: 44px;
+  }
+}
+.menu__item:hover:not(:disabled),
+.menu__item:focus-visible {
+  background: var(--sel);
+  color: var(--sel-text);
+  outline: none;
+}
+.menu__item:disabled {
+  color: var(--shadow);
+  cursor: default;
+}
+.menu__key {
+  margin-left: auto;
+  padding-left: 18px;
+  opacity: 0.85;
+}
+.menu__sep {
+  height: 2px;
+  margin: 3px 2px;
+  border-top: 1px solid var(--shadow);
+  border-bottom: 1px solid var(--highlight);
+}
+.startmenu {
+  display: flex;
+  padding: 3px;
+  bottom: var(--taskbar-h);
+  left: 2px;
+  min-width: 230px;
+}
+.startmenu__band {
+  width: 24px;
+  flex: none;
+  background: linear-gradient(0deg, var(--title-a), var(--title-b));
+  color: var(--title-text);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-weight: bold;
+  font-size: 15px;
+  letter-spacing: 1px;
+  padding: 8px 2px;
+  text-align: right;
+}
+.startmenu__items {
+  flex: 1;
+  min-width: 0;
+}
+
+/* message boxes */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 7000;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.15);
+}
+.msgbox {
+  position: relative;
+  min-width: 300px;
+  max-width: min(480px, 100%);
+  min-height: 0;
+}
+@media (max-width: 899px) {
+  .msgbox {
+    min-width: 0;
+    width: 100%;
+  }
+}
+.msgbox__body {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 12px 8px;
+  white-space: pre-wrap;
+}
+.msgbox__buttons {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  padding: 6px 10px 10px;
+  flex-wrap: wrap;
+}
+
+/* phone window switcher */
+.switcher {
+  bottom: auto;
+}

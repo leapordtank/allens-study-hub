@@ -1,0 +1,295 @@
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useWin } from '../../os/Window';
+import * as repo from '../../db/repo';
+import { useLive } from '../shared/hooks';
+import type { Card, CardEdit, CardState } from '../../types';
+import { stripMarkup } from '../../core/markup';
+import { normalize } from '../../core/normalize';
+import { cardId } from '../../core/ids';
+import { highlightSegments, toggleHighlight } from '../../core/highlights';
+import { cardHighlights } from '../shared/cardHighlights';
+import { confirmBox, customBox, toast } from '../../os/Dialog';
+import { Select } from '../shared/Bits';
+import { localDate, prettyDate } from '../../core/dates';
+
+type Col = 'lesson' | 'term' | 'prompt' | 'kind' | 'box' | 'due';
+
+export function CardEditor(): ReactElement {
+  const win = useWin();
+  const packId = win.props.packId as string;
+  const data = useLive(async () => ({ pack: await repo.getPack(packId), states: await repo.statesFor(packId), edits: await repo.editsFor(packId) }), [packId]);
+  const [q, setQ] = useState('');
+  const [lessonF, setLessonF] = useState('');
+  const [sort, setSort] = useState<{ col: Col; dir: 1 | -1 }>({ col: 'lesson', dir: 1 });
+  const [sel, setSel] = useState<string | null>((win.props.cardId as string) ?? null);
+  const [editing, setEditing] = useState<{ id: string; col: 'term' | 'prompt' } | null>(null);
+  const pack = data?.pack;
+  useEffect(() => {
+    if (pack) win.setTitle(`Cards - ${pack.title}`);
+  }, [pack?.title]);
+  useEffect(() => {
+    if (win.props.cardId) setSel(win.props.cardId as string);
+  }, [win.props.cardId]);
+  const lessonTitle = new Map((pack?.data.lessons ?? []).map((l, i) => [l.id, `${i + 1}. ${l.title}`]));
+  const order = new Map((pack?.data.lessons ?? []).map((l, i) => [l.id, i]));
+  const rows = useMemo(() => {
+    if (!pack || !data) return [];
+    const nq = normalize(q);
+    const list = pack.data.cards.filter((c) => (!lessonF || c.lesson === lessonF) && (!nq || normalize(`${c.term} ${c.prompt} ${(c.alts ?? []).join(' ')}`).includes(nq)));
+    const st = (c: Card): CardState | undefined => data.states.get(c.id);
+    const val = (c: Card): string | number => {
+      switch (sort.col) {
+        case 'lesson':
+          return order.get(c.lesson) ?? 0;
+        case 'term':
+          return normalize(c.term);
+        case 'prompt':
+          return normalize(c.prompt);
+        case 'kind':
+          return c.kind;
+        case 'box':
+          return st(c)?.box ?? 0;
+        case 'due':
+          return st(c)?.box ? st(c)!.due : '9999';
+      }
+    };
+    return [...list].sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+    });
+  }, [pack, data, q, lessonF, sort]);
+  if (!data) return <div className="winbody winbody--pad">Loading…</div>;
+  if (!pack) return <div className="winbody winbody--pad">This pack was deleted.</div>;
+  const card = pack.data.cards.find((c) => c.id === sel);
+  const edit = data.edits.find((e) => e.cardId === sel);
+  const today = localDate();
+
+  const addCard = async () => {
+    const r = await customBox('Add card', (done) => <AddCard lessons={pack.data.lessons} done={done} />);
+    if (!r) return;
+    const v = JSON.parse(r) as { lesson: string; term: string; prompt: string; kind: 'D' | 'Q' };
+    const c: Card = { id: cardId(v.kind, v.term, v.prompt), lesson: v.lesson, kind: v.kind, term: v.term, prompt: v.prompt };
+    await repo.addCard(packId, c);
+    setSel(c.id);
+  };
+  const delCard = async () => {
+    if (!card) return;
+    if (!(await confirmBox('Delete card', `Move the card '${stripMarkup(card.term)}' to the Recycle Bin?`, 'Yes', 'No', 'warning'))) return;
+    await repo.deleteCard(packId, card.id);
+    setSel(null);
+  };
+  const head = (col: Col, label: string) => (
+    <th onClick={() => setSort((s) => ({ col, dir: s.col === col ? (-s.dir as 1 | -1) : 1 }))}>
+      {label}
+      {sort.col === col ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
+    </th>
+  );
+  return (
+    <>
+      <div className="toolbar" role="toolbar" aria-label="Card Editor">
+        <button className="btn btn--small" onClick={addCard}>
+          Add card
+        </button>
+        <button className="btn btn--small" disabled={!card} onClick={delCard}>
+          Delete card
+        </button>
+        <input className="field" placeholder="Filter cards" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter cards" style={{ width: 160 }} />
+        <Select value={lessonF} onChange={setLessonF} label="Lesson filter">
+          <option value="">All lessons</option>
+          {pack.data.lessons.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.title}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="winbody" style={{ gap: 4 }}>
+        <div className="listview" style={{ flex: '1 1 55%', minHeight: 120 }}>
+          <table className="details">
+            <thead>
+              <tr>
+                {head('lesson', 'Lesson')}
+                {head('term', 'Term')}
+                {head('prompt', 'Prompt')}
+                {head('kind', 'Type')}
+                {head('box', 'Box')}
+                {head('due', 'Due')}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => {
+                const st = data.states.get(c.id);
+                return (
+                  <tr key={c.id} className={sel === c.id ? 'is-sel' : ''} onClick={() => setSel(c.id)} data-testid={`card-${stripMarkup(c.term)}`}>
+                    <td>{lessonTitle.get(c.lesson)}</td>
+                    {(['term', 'prompt'] as const).map((col) => (
+                      <td key={col} onDoubleClick={() => setEditing({ id: c.id, col })} title="Double-click to edit">
+                        {editing?.id === c.id && editing.col === col ? (
+                          <CellInput
+                            value={c[col]}
+                            onDone={async (v) => {
+                              setEditing(null);
+                              if (v !== null && v.trim() && v !== c[col]) await repo.editCard(packId, c.id, { [col]: v.trim() });
+                            }}
+                          />
+                        ) : (
+                          stripMarkup(c[col])
+                        )}
+                      </td>
+                    ))}
+                    <td>{c.kind}</td>
+                    <td>{st?.box ?? 0}</td>
+                    <td>{st?.box ? prettyDate(st.due, today) : 'new'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {card && <CardPanel key={card.id} packId={packId} card={card} edit={edit} highlights={cardHighlights(pack.data, card, edit)} />}
+      </div>
+      <div className="statusbar">
+        <span>
+          {rows.length} of {pack.data.cards.length} cards
+        </span>
+        <span>Double-click a term or prompt to edit. Edits keep your progress.</span>
+      </div>
+    </>
+  );
+}
+
+function CellInput({ value, onDone }: { value: string; onDone: (v: string | null) => void }): ReactElement {
+  const [v, setV] = useState(value);
+  return (
+    <input
+      className="field"
+      autoFocus
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onDone(v);
+        if (e.key === 'Escape') onDone(null);
+      }}
+      onBlur={() => onDone(v)}
+      style={{ width: '100%', minWidth: 160 }}
+      aria-label="Edit cell"
+    />
+  );
+}
+
+/** Prompt preview: click a word to toggle its green highlight, or drag across words for a phrase. */
+function CardPanel({ packId, card, edit, highlights }: { packId: string; card: Card; edit?: CardEdit; highlights: string[] }): ReactElement {
+  const [alts, setAlts] = useState((card.alts ?? []).join('; '));
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const text = stripMarkup(card.prompt);
+  const words = [...text.matchAll(/\S+/g)].map((m) => ({ w: m[0], i: m.index ?? 0 }));
+  const segs = highlightSegments(text, highlights);
+  const hlRanges: [number, number][] = [];
+  let pos = 0;
+  for (const s of segs) {
+    if (s.hl) hlRanges.push([pos, pos + s.text.length]);
+    pos += s.text.length;
+  }
+  const isHl = (i: number) => hlRanges.some(([a, b]) => i >= a && i < b);
+  const save = (hl: string[]) => repo.editCard(packId, card.id, { highlights: hl });
+  const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const finish = (to: number) => {
+    if (dragFrom === null) return;
+    const [a, b] = [dragFrom, to].sort((x, y) => x - y);
+    const phrase = words
+      .slice(a, b + 1)
+      .map((x) => clean(x.w))
+      .join(' ');
+    setDragFrom(null);
+    if (phrase) save(toggleHighlight(highlights, phrase, card.term));
+  };
+  return (
+    <fieldset className="group" style={{ flex: 'none' }}>
+      <legend>
+        Highlights for <strong>{stripMarkup(card.term)}</strong>
+      </legend>
+      <div className="page" style={{ padding: 8, userSelect: 'none' }} data-testid="hl-preview">
+        {words.map((x, k) => (
+          <span key={k}>
+            <span
+              className={isHl(x.i) ? 'hl' : undefined}
+              style={{ cursor: 'pointer' }}
+              onMouseDown={() => setDragFrom(k)}
+              onMouseUp={() => finish(k)}
+              onTouchStart={() => setDragFrom(k)}
+              onTouchEnd={() => finish(k)}
+              role="button"
+              aria-pressed={isHl(x.i)}
+            >
+              {x.w}
+            </span>{' '}
+          </span>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <span className="muted grow">Green words are what Learn blanks out. Tap a word to toggle; drag across words for a phrase.</span>
+        {edit?.highlights?.length ? (
+          <button className="btn btn--small" onClick={() => repo.editCard(packId, card.id, { highlights: [] })}>
+            Auto
+          </button>
+        ) : null}
+      </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <label htmlFor="alts">Also accept:</label>
+        <input id="alts" className="field grow" value={alts} placeholder="e.g. KKK; Katipunan (separate with ;)" onChange={(e) => setAlts(e.target.value)} />
+        <button
+          className="btn btn--small"
+          onClick={async () => {
+            await repo.editCard(packId, card.id, { alts: alts.split(';').map((a) => a.trim()).filter(Boolean) });
+            toast('Saved.');
+          }}
+        >
+          Save
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+function AddCard({ lessons, done }: { lessons: { id: string; title: string }[]; done: (v: string) => void }): ReactElement {
+  const [lesson, setLesson] = useState(lessons[0]?.id ?? '');
+  const [term, setTerm] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [kind, setKind] = useState<'D' | 'Q'>('D');
+  return (
+    <div className="stack">
+      <div className="formgrid">
+        <label>Lesson:</label>
+        <Select value={lesson} onChange={setLesson} label="Lesson">
+          {lessons.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.title}
+            </option>
+          ))}
+        </Select>
+        <label>Type:</label>
+        <span className="row">
+          <label className="check">
+            <input type="radio" checked={kind === 'D'} onChange={() => setKind('D')} /> Definition
+          </label>
+          <label className="check">
+            <input type="radio" checked={kind === 'Q'} onChange={() => setKind('Q')} /> Question
+          </label>
+        </span>
+        <label htmlFor="add-term">Answer (term):</label>
+        <input id="add-term" className="field" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <label htmlFor="add-prompt">{kind === 'Q' ? 'Question:' : 'Definition:'}</label>
+        <textarea id="add-prompt" className="textarea" style={{ minHeight: 80 }} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      </div>
+      <div className="row row--end">
+        <button className="btn btn--default" disabled={!term.trim() || !prompt.trim()} onClick={() => done(JSON.stringify({ lesson, term: term.trim(), prompt: prompt.trim(), kind }))}>
+          Add
+        </button>
+        <button className="btn" onClick={() => done('')}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}

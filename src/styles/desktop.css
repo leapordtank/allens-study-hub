@@ -1,0 +1,204 @@
+/* Desktop, icons, taskbar and tray. */
+.desktop {
+  position: fixed;
+  inset: 0 0 var(--taskbar-h) 0;
+  overflow: hidden;
+}
+.icons {
+  position: absolute;
+  inset: 0;
+}
+.dicon {
+  position: absolute;
+  width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 2px;
+  background: transparent;
+  border: 0;
+  color: var(--desktop-text);
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+.dicon__label {
+  padding: 1px 3px;
+  text-align: center;
+  line-height: 1.2;
+  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.7);
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.dicon:focus-visible .dicon__label,
+.dicon.is-sel .dicon__label {
+  background: var(--sel);
+  color: var(--sel-text);
+  text-shadow: none;
+  outline: 1px dotted var(--sel-text);
+}
+.dicon.is-sel svg {
+  filter: brightness(0.75) sepia(1) hue-rotate(190deg) saturate(3);
+}
+.icons--small .dicon svg {
+  width: 24px;
+  height: 24px;
+}
+@media (max-width: 899px) {
+  .icons {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px 4px;
+    padding: 14px 6px;
+  }
+  .dicon {
+    position: static;
+    width: auto;
+    min-height: 76px;
+  }
+}
+
+.taskbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--taskbar-h);
+  z-index: 6000;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 2px calc(2px + env(safe-area-inset-bottom) * 0);
+  background: var(--face);
+  box-shadow: inset 0 1px var(--light), inset 0 2px var(--highlight);
+}
+.startbtn {
+  min-width: 0;
+  font-weight: bold;
+  height: calc(var(--taskbar-h) - 6px);
+  padding: 0 8px 0 4px;
+}
+.tasks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tasks::-webkit-scrollbar {
+  display: none;
+}
+.taskbtn {
+  justify-content: flex-start;
+  min-width: 0;
+  width: 160px;
+  flex: 0 1 160px;
+  height: calc(var(--taskbar-h) - 6px);
+  overflow: hidden;
+}
+.taskbtn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.taskbtn.is-active {
+  box-shadow: var(--sunken);
+  background: repeating-conic-gradient(var(--face) 0 25%, var(--highlight) 0 50%) 0 0 / 2px 2px;
+  font-weight: bold;
+}
+@media (max-width: 899px) {
+  .taskbtn {
+    width: 46px;
+    flex: 0 0 46px;
+    justify-content: center;
+  }
+  .taskbtn span {
+    display: none;
+  }
+}
+.tray {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: calc(var(--taskbar-h) - 6px);
+  padding: 0 4px;
+  box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--highlight);
+  flex: none;
+}
+.tray__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+  min-width: 22px;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 899px) {
+  .tray__btn {
+    min-width: 34px;
+    justify-content: center;
+  }
+  .tray__clock,
+  .tray__hearts {
+    display: none;
+  }
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.dot--focus {
+  background: var(--focus-dot);
+}
+.dot--break {
+  background: var(--break-dot);
+}
+.balloon {
+  position: fixed;
+  right: 8px;
+  bottom: calc(var(--taskbar-h) + 8px);
+  z-index: 6500;
+  max-width: 280px;
+  background: var(--tooltip);
+  color: var(--tooltip-text);
+  border: 1px solid #000;
+  padding: 8px 26px 8px 10px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+.balloon__close {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  min-width: 0;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--taskbar-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 9500;
+  max-width: calc(100vw - 24px);
+  background: var(--tooltip);
+  color: var(--tooltip-text);
+  border: 1px solid #000;
+  padding: 6px 10px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+.droptarget {
+  position: fixed;
+  inset: 0;
+  z-index: 9900;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 36, 106, 0.35);
+  pointer-events: none;
+}

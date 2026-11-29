@@ -1,106 +1,72 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { go, href, useRoute } from './router';
-import { useLive, useSettings } from './ui/hooks';
+import { Desktop } from './os/Desktop';
+import { WindowManager } from './os/WindowManager';
+import { BackupBalloon, Taskbar } from './os/Taskbar';
+import { MenuHost } from './os/ContextMenu';
+import { DialogHost, ToastHost } from './os/Dialog';
+import { open, restoreSession } from './os/wm';
+import { initTimer, setAutoOpts } from './os/timerService';
+import { setSound } from './os/sound';
+import { useSettings } from './apps/shared/hooks';
+import { setPendingFiles } from './apps/shared/pending';
 import * as repo from './db/repo';
-import { BooksIcon, BrandMark, CloseIcon, FloppyIcon, GearIcon, SearchIcon, SunIcon } from './ui/components/Icons';
-import { ConfirmHost, ToastHost } from './ui/components/Toast';
-import { setPendingFiles } from './ui/data';
-import { Today } from './ui/screens/Today';
-import { Library } from './ui/screens/Library';
-import { ImportScreen } from './ui/screens/Import';
-import { PackView } from './ui/screens/PackView';
-import { Learn } from './ui/screens/Learn';
-import { Blurt } from './ui/screens/Blurt';
-import { Recite } from './ui/screens/Recite';
-import { Search } from './ui/screens/Search';
-import { SettingsScreen } from './ui/screens/Settings';
-import type { ThemeName } from './types';
 
-const NAV = [
-  { id: 'today', label: 'Today', Icon: SunIcon },
-  { id: 'library', label: 'Library', Icon: BooksIcon },
-  { id: 'search', label: 'Search', Icon: SearchIcon },
-  { id: 'settings', label: 'Settings', Icon: GearIcon },
-] as const;
-
-function navSection(first: string): string {
-  if (['library', 'pack', 'import'].includes(first)) return 'library';
-  if (first === 'search') return 'search';
-  if (first === 'settings') return 'settings';
-  return 'today';
-}
-
-function Nav({ section, className }: { section: string; className: string }): ReactElement {
-  return (
-    <nav className={className} aria-label="Main">
-      {NAV.map(({ id, label, Icon }) => (
-        <a key={id} className="navlink" href={href(id)} aria-current={section === id ? 'page' : undefined}>
-          <Icon pressed={section === id} />
-          <span>{label}</span>
-        </a>
-      ))}
-    </nav>
-  );
-}
-
-export function resolveTheme(t: ThemeName | 'system'): ThemeName {
-  if (t !== 'system') return t;
-  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches ? 'toon-night' : 'toon';
-}
-
-function BackupReminder(): ReactElement | null {
-  const s = useSettings();
-  const hasProgress = useLive(async () => (await repo.allStates()).length > 0, []);
-  const week = 7 * 86400000;
-  const now = Date.now();
-  const last = Math.max(s.lastBackup ?? 0, s.backupDismissed ?? 0);
-  if (!hasProgress || now - last < week) return null;
-  return (
-    <div className="banner" role="note">
-      <FloppyIcon width={30} height={30} />
-      <div className="banner__body">
-        <strong>Back up your progress.</strong> {s.lastBackup ? 'Your last backup was over a week ago.' : "You haven't made a backup yet."}{' '}
-        <a href={href('settings')}>Make a backup</a>
-      </div>
-      <button className="window__close" aria-label="Dismiss" onClick={() => repo.setSetting('backupDismissed', Date.now())}>
-        <CloseIcon width={20} height={20} />
-      </button>
-    </div>
-  );
+export function applyMode(theme: 'system' | 'light' | 'dark'): void {
+  const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b1f4d' : '#0a246a');
 }
 
 export function App(): ReactElement {
-  const route = useRoute();
-  const settings = useSettings();
+  const s = useSettings();
+  const [ready, setReady] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [first, ...rest] = route.parts;
 
-  // theme + decorations on <html>, cached in localStorage for the pre-paint script
   useEffect(() => {
-    const apply = () => {
-      document.documentElement.dataset.theme = resolveTheme(settings.theme);
-      document.documentElement.dataset.deco = settings.decorations ? 'on' : 'off';
-      const meta = document.querySelector('meta[name="theme-color"]');
-      const band = getComputedStyle(document.documentElement).getPropertyValue('--band').trim();
-      if (meta && band) meta.setAttribute('content', band);
-    };
-    apply();
+    (async () => {
+      await repo.autoPurge().catch(() => 0);
+      await restoreSession();
+      await initTimer();
+      setReady(true);
+      // deep links from file handlers / share target: #/open/<itemId> or #/open/shared
+      const m = location.hash.match(/^#\/open\/(.+)$/);
+      if (m) {
+        const id = decodeURIComponent(m[1]);
+        history.replaceState(null, '', '#/');
+        if (id === 'shared') open('import', { shared: true });
+        else open('document', { id });
+      }
+      // "Open with → Study Hub" (Chromium file handlers)
+      const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files: FileSystemFileHandle[] }) => void) => void } }).launchQueue;
+      lq?.setConsumer(async (params) => {
+        if (!params.files?.length) return;
+        const files = await Promise.all(params.files.map((h) => h.getFile()));
+        setPendingFiles(files);
+        open('import', { pending: Date.now() });
+      });
+    })();
+  }, []);
+
+  useEffect(() => {
+    applyMode(s.theme);
     try {
-      localStorage.setItem('sh-theme', JSON.stringify(settings.theme));
-      localStorage.setItem('sh-decorations', JSON.stringify(settings.decorations));
+      localStorage.setItem('sh-theme', JSON.stringify(s.theme));
     } catch {
       /* ignore */
     }
     const mq = matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener?.('change', apply);
-    return () => mq.removeEventListener?.('change', apply);
-  }, [settings.theme, settings.decorations]);
+    const on = () => applyMode(s.theme);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, [s.theme]);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [route.raw.split('?')[0]]);
+    setSound(s.sound, s.volume);
+    setAutoOpts({ autoBreaks: s.autoBreaks, autoFocus: s.autoFocus });
+    document.documentElement.style.setProperty('--read-size', `${s.readingSize}px`);
+  }, [s.sound, s.volume, s.autoBreaks, s.autoFocus, s.readingSize]);
 
-  // drag-and-drop anywhere (laptop)
+  // drag-and-drop files anywhere (desktop or Library) on a laptop
   useEffect(() => {
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
@@ -120,10 +86,10 @@ export function App(): ReactElement {
       depth = 0;
       setDragging(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
+      const folder = (e.target as HTMLElement).closest<HTMLElement>('[data-folder-id]')?.dataset.folderId;
       if (files.length) {
         setPendingFiles(files);
-        if (location.hash.startsWith('#/import')) window.dispatchEvent(new Event('sh-pending-files'));
-        else go(href('import'));
+        open('import', { pending: Date.now(), folderId: folder });
       }
     };
     window.addEventListener('dragenter', enter);
@@ -138,64 +104,23 @@ export function App(): ReactElement {
     };
   }, []);
 
-  const section = navSection(first);
-  const focusMode = first === 'learn' || first === 'blurt';
-  let screen: ReactElement;
-  switch (first) {
-    case 'library':
-      screen = <Library />;
-      break;
-    case 'import':
-      screen = <ImportScreen />;
-      break;
-    case 'pack':
-      screen = <PackView id={rest[0]} query={route.query} />;
-      break;
-    case 'learn':
-      screen = <Learn key={route.raw} packId={rest[0]} lessonId={rest[1]} query={route.query} />;
-      break;
-    case 'blurt':
-      screen = <Blurt key={route.raw} packId={rest[0]} lessonId={rest[1]} />;
-      break;
-    case 'recite':
-      screen = <Recite key={route.raw} packId={rest[0]} lessonId={rest[1]} />;
-      break;
-    case 'search':
-      screen = <Search />;
-      break;
-    case 'settings':
-      screen = <SettingsScreen />;
-      break;
-    default:
-      screen = <Today />;
-  }
-
   return (
-    <div className="app">
-      <header className="topbar">
-        <a className="brand" href={href('today')}>
-          <BrandMark className="brand__mark" />
-          <span className="brand__name">
-            Allen&apos;s Study Hub
-            <span className="brand__tag">my self-specified study launcher</span>
-          </span>
-        </a>
-        <Nav section={section} className="" />
-      </header>
-      <main className="content">
-        {!focusMode && <BackupReminder />}
-        <div className="screen" key={first}>
-          {screen}
-        </div>
-      </main>
-      <Nav section={section} className="bottomnav" />
+    <>
+      <Desktop />
+      {ready && <WindowManager />}
+      <Taskbar />
+      <BackupBalloon />
+      <MenuHost />
+      <DialogHost />
+      <ToastHost />
       {dragging && (
         <div className="droptarget">
-          <div className="panel">Drop to import</div>
+          <div className="win is-active msgbox" style={{ minHeight: 0 }}>
+            <div className="titlebar">Import</div>
+            <div className="msgbox__body">Drop files to import them</div>
+          </div>
         </div>
       )}
-      <ToastHost />
-      <ConfirmHost />
-    </div>
+    </>
   );
 }

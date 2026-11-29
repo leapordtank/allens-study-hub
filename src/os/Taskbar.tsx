@@ -1,0 +1,158 @@
+import { useEffect, useState, type ReactElement } from 'react';
+import { closeAll, open, taskClick, titleOf, useWm } from './wm';
+import { APPS } from './appMeta';
+import { Icon } from './icons';
+import { openMenu, type MenuItem } from './ContextMenu';
+import { useTimer, toggleTimer } from './timerService';
+import { fmt, isBreak, remaining } from '../core/timer';
+import { useLive, useSettings } from '../apps/shared/hooks';
+import * as repo from '../db/repo';
+import { localDate } from '../core/dates';
+
+export function studyMenuItems(): MenuItem[] {
+  return [
+    { label: 'Today', icon: 'today', onClick: () => open('today') },
+    { label: 'My Library', icon: 'library', onClick: () => open('library') },
+    { label: 'Learn…', icon: 'learn', onClick: () => open('learn') },
+    { label: 'Blurt…', icon: 'blurt', onClick: () => open('blurt') },
+    { label: 'Recite…', icon: 'recite', onClick: () => open('library', { pick: 'recite' }) },
+    { label: 'Timer', icon: 'timer', onClick: () => open('timer') },
+    { label: 'Search', icon: 'search', onClick: () => open('search') },
+    { label: 'Shop', icon: 'shop', onClick: () => open('shop') },
+    { sep: true },
+    { label: 'Import files…', icon: 'import', onClick: () => open('import') },
+    { label: 'Backup & Sync…', icon: 'backup', onClick: () => open('backup') },
+    { label: 'Control Panel', icon: 'control', onClick: () => open('control') },
+    { label: 'Help', icon: 'help', onClick: () => open('help') },
+    { sep: true },
+    { label: 'Close all windows', onClick: () => closeAll() },
+  ];
+}
+
+function StudyButton(): ReactElement {
+  return (
+    <button
+      className="btn startbtn"
+      aria-haspopup="menu"
+      onClick={(e) => {
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        openMenu(r.left, r.top, studyMenuItems(), 'Study menu', true, 'Study Hub');
+      }}
+    >
+      <Icon name="study" /> Study
+    </button>
+  );
+}
+
+function Clock(): ReactElement {
+  const [t, setT] = useState(new Date());
+  useEffect(() => {
+    const i = window.setInterval(() => setT(new Date()), 10000);
+    return () => window.clearInterval(i);
+  }, []);
+  return (
+    <span className="tray__btn tray__clock" data-testid="tray-clock" title={t.toLocaleDateString()}>
+      {t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+    </span>
+  );
+}
+
+function TrayTimer(): ReactElement {
+  const { state, now } = useTimer();
+  const live = state.phase !== 'idle' && (state.running || state.startedAt !== null);
+  return (
+    <button
+      className="tray__btn"
+      data-testid="tray-timer"
+      aria-label={live ? `Timer ${fmt(remaining(state, now))}${isBreak(state.phase) ? ' break' : ' focus'}` : 'Open timer'}
+      onClick={() => open('timer')}
+      onDoubleClick={() => toggleTimer()}
+    >
+      {live ? (
+        <>
+          <span className={`dot ${isBreak(state.phase) ? 'dot--break' : 'dot--focus'}`} aria-hidden />
+          {fmt(remaining(state, now))}
+          {!state.running && ' ❚❚'}
+        </>
+      ) : (
+        <Icon name="timer" />
+      )}
+    </button>
+  );
+}
+
+export function Taskbar(): ReactElement {
+  const { wins, active } = useWm();
+  const s = useSettings();
+  const rewards = useLive(() => repo.getRewards(), []);
+  const dark = document.documentElement.dataset.mode === 'dark';
+  return (
+    <div className="taskbar" role="toolbar" aria-label="Taskbar">
+      <StudyButton />
+      <div className="tasks">
+        {[...wins]
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .map((w) => (
+            <button
+              key={w.id}
+              className={`btn taskbtn${active === w.id && !w.minimized ? ' is-active' : ''}`}
+              onClick={() => taskClick(w.id)}
+              title={titleOf(w)}
+              data-testid={`task-${w.app}`}
+            >
+              <Icon name={APPS[w.app].icon} />
+              <span>{titleOf(w)}</span>
+            </button>
+          ))}
+      </div>
+      <div className="tray">
+        <TrayTimer />
+        {s.hearts && rewards && (
+          <span className="tray__btn tray__hearts" title="Hearts" data-testid="tray-hearts">
+            <Icon name="heart" /> {rewards.hearts}
+            {rewards.superHearts > 0 && <span style={{ color: 'var(--super-heart)' }}>+{rewards.superHearts}</span>}
+          </span>
+        )}
+        <button className="tray__btn" aria-label={s.sound ? 'Sound on' : 'Sound off'} onClick={() => repo.setSetting('sound', !s.sound)}>
+          <Icon name={s.sound ? 'soundOn' : 'soundOff'} />
+        </button>
+        <button
+          className="tray__btn"
+          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          data-testid="tray-mode"
+          onClick={() => repo.setSetting('theme', dark ? 'light' : 'dark')}
+        >
+          <Icon name={dark ? 'sun' : 'moon'} />
+        </button>
+        <Clock />
+      </div>
+    </div>
+  );
+}
+
+/** Weekly backup reminder balloon. */
+export function BackupBalloon(): ReactElement | null {
+  const s = useSettings();
+  const has = useLive(async () => (await repo.allStates()).length > 0, []);
+  const last = Math.max(s.lastBackup ?? 0, s.backupDismissed ?? 0);
+  if (!has || Date.now() - last < 7 * 86400000) return null;
+  return (
+    <div className="balloon" role="status">
+      <button className="btn btn--small balloon__close" aria-label="Dismiss" onClick={() => repo.setSetting('backupDismissed', Date.now())}>
+        ×
+      </button>
+      <strong>Back up your progress</strong>
+      <div style={{ margin: '4px 0 6px' }}>{s.lastBackup ? "It's been 7 days since your last backup." : "You haven't made a backup yet."}</div>
+      <button
+        className="btn btn--small"
+        onClick={() => {
+          repo.setSetting('backupDismissed', Date.now());
+          open('backup');
+        }}
+      >
+        Open Backup &amp; Sync
+      </button>
+      <span className="sr-only">{localDate()}</span>
+    </div>
+  );
+}

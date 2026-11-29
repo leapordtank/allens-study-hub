@@ -237,7 +237,7 @@ describe('questions', () => {
   });
   it('multiple choice blanks the answer inside the prompt', () => {
     const c: Card = { id: 'z', lesson: 'L1', kind: 'D', term: 'Katipunan', prompt: 'Ang Katipunan ay lihim na samahan.' };
-    const q = buildMc(c, [c, ...pack.cards])!;
+    const q = buildMc(c, [c, ...pack.cards], 'term')!;
     expect(q.prompt).toBe('Ang ____ ay lihim na samahan.');
     expect(q.options).toContain('Katipunan');
   });

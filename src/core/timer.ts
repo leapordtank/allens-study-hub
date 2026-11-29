@@ -33,6 +33,7 @@ export interface TimerState {
   cycle: number; // completed focus blocks in this set
   workingOn?: string; // "packId|lessonId"
   lastEnded?: { phase: Phase; at: number } | null;
+  heartsBreak?: boolean; // break started from the "Out of hearts" dialog
 }
 
 export function initialTimer(): TimerState {
