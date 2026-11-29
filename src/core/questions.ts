@@ -4,7 +4,7 @@ import { buildOptions, pickDistractors, type Rng } from './distractors';
 import { stripMarkup } from './markup';
 import { normalize } from './normalize';
 import { headingCount } from './blocks';
-import { blankOut } from './highlights';
+import { blankAll } from './highlights';
 
 export type Dir = 'term' | 'definition';
 
@@ -65,10 +65,8 @@ function shuffleIdx(n: number, rng: Rng): number[] {
 export function promptFor(card: Card, dir: Dir): { prompt: string; answer: string } {
   if (dir === 'definition') return { prompt: stripMarkup(card.term), answer: stripMarkup(card.prompt) };
   const term = stripMarkup(card.term);
-  const bare = term.replace(/\([^)]*\)/g, '').trim();
-  let prompt = stripMarkup(card.prompt);
-  prompt = blankOut(prompt, term);
-  if (bare && bare !== term) prompt = blankOut(prompt, bare);
+  // blank EVERY occurrence of the answer and each accepted spelling (no answer may stay visible)
+  const prompt = blankAll(stripMarkup(card.prompt), [{ answer: term, alts: card.alts }]);
   return { prompt, answer: term };
 }
 
@@ -122,8 +120,10 @@ export function buildMatch(cards: Card[], rng: Rng = Math.random): MatchQ | null
   if (pick.length < 4) return null;
   const n = pick.length >= 5 ? 5 : 4;
   const chosen = pick.slice(0, n);
+  const answers = chosen.map((c) => ({ answer: stripMarkup(c.term), alts: c.alts }));
   const pairs = chosen.map((c) => {
-    const full = promptFor(c, 'term').prompt;
+    // blank every pair's answer in every prompt, so one prompt can't give away another card
+    const full = blankAll(stripMarkup(c.prompt), answers);
     return { cardId: c.id, term: stripMarkup(c.term), prompt: truncate(full), full };
   });
   return { type: 'match', pairs, order: shuffleIdx(n, rng) };
@@ -173,9 +173,12 @@ export function checkOrder(q: OrderQ, picked: number[]): boolean {
 /** Fill the blank in the definition (progressive testing, box ≥ 2). */
 export function buildFill(card: Card, word: string): FillQ | null {
   const text = stripMarkup(card.prompt);
-  const prompt = blankOut(text, word);
+  const hint = stripMarkup(card.term);
+  // the term is shown as the hint, so the blanked word must not be part of it
+  if (blankAll(hint, [word]) !== hint) return null;
+  const prompt = blankAll(text, [word]);
   if (prompt === text) return null;
-  return { type: 'fill', prompt, hint: stripMarkup(card.term), answer: word };
+  return { type: 'fill', prompt, hint, answer: word };
 }
 
 /** Hint mask: first letter of each word and its length, e.g. "T_______ C_________". */

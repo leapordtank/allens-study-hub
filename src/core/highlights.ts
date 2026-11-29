@@ -19,7 +19,7 @@ export function autoHighlights(card: Pick<Card, 'term' | 'prompt'>, boldWords: s
     if (pick.length < 3) pick.push(w);
   };
   for (const { w } of words) if (/\d/.test(w)) add(w);
-  const boldN = new Set(boldWords.map((b) => normalize(b)));
+  const boldN = new Set(boldWords.flatMap((b) => normalize(b).split(' ')));
   for (const { w } of words) if (boldN.has(normalize(w))) add(w);
   words.forEach(({ w, i }) => {
     const sentenceStart = i === 0 || /[.!?:]\s*$/.test(prompt.slice(0, i));
@@ -36,11 +36,17 @@ export function defHighlights(card: Pick<Card, 'term'>, hl: string[]): string[] 
   return hl.filter((h) => normalize(h) !== t);
 }
 
-/** Bold words from the reviewer definition linked to this card. */
+/** Bold phrases from reviewer markup, kept whole ("**Emilio Aguinaldo**" stays one phrase). */
 export function boldWordsIn(markup: string): string[] {
   const out: string[] = [];
-  for (const m of markup.matchAll(/\*\*(.+?)\*\*/g)) out.push(...stripMarkup(m[1]).split(/\s+/));
-  return out.filter(Boolean);
+  for (const m of markup.matchAll(/\*\*(.+?)\*\*/g)) {
+    const t = stripMarkup(m[1])
+      .replace(/\s+/g, ' ')
+      .replace(/^[\s,.;:–—-]+|[\s,.;:–—-]+$/g, '')
+      .trim();
+    if (t) out.push(t);
+  }
+  return out;
 }
 
 /** Progressive testing: once a card is at box ≥ 2, sometimes blank a definition word instead of the term. */
@@ -98,4 +104,137 @@ export function toggleHighlight(hl: string[], word: string, term: string): strin
   const n = normalize(word);
   if (!n || n === normalize(stripMarkup(term))) return hl;
   return hl.some((h) => normalize(h) === n) ? hl.filter((h) => normalize(h) !== n) : [...hl, word];
+}
+
+// ---------------------------------------------------------------------------
+// v3: blanking every occurrence, numbered blanks, default highlights
+
+interface Tok {
+  n: string; // one normalized word
+  start: number;
+  end: number;
+}
+
+/** Words of `text` with their character spans (a token like "Lam-ang" yields two words on one span). */
+export function wordSpans(text: string): Tok[] {
+  const out: Tok[] = [];
+  for (const m of text.matchAll(WORD)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    for (const n of normalize(m[0]).split(' ').filter(Boolean)) out.push({ n, start, end });
+  }
+  return out;
+}
+
+/** Character spans where the word sequence `phrase` occurs (case/accent-insensitive, whole words). */
+export function findSpans(text: string, phrase: string, toks: Tok[] = wordSpans(text)): [number, number][] {
+  const target = normalize(phrase).split(' ').filter(Boolean);
+  if (!target.length) return [];
+  const out: [number, number][] = [];
+  for (let i = 0; i + target.length <= toks.length; i++) {
+    if (!target.every((t, k) => toks[i + k].n === t)) continue;
+    const st = toks[i].start;
+    let en = toks[i + target.length - 1].end;
+    // "Katipunan (KKK)" → include the closing parenthesis too
+    if (text.slice(st, en).includes('(') && text[en] === ')') en++;
+    out.push([st, en]);
+  }
+  return out;
+}
+
+/** Every accepted spelling of an answer: as written, without (…), an acronym/year inside (…), either side of " / " or " o ", alts. */
+export function answerVariants(answer: string, alts: string[] = []): string[] {
+  const term = stripMarkup(answer).trim();
+  const out = new Set<string>();
+  const add = (s: string) => {
+    const t = s.replace(/\s+/g, ' ').trim();
+    if (t && normalize(t)) out.add(t);
+  };
+  add(term);
+  const noParen = term.replace(/\([^)]*\)/g, ' ');
+  add(noParen);
+  for (const m of term.matchAll(/\(([^)]*)\)/g)) {
+    const inside = m[1].trim();
+    if (/^[A-Z]{2,6}$/.test(inside) || /^\d{4}$/.test(inside)) add(inside);
+  }
+  for (const base of [term, noParen]) for (const sep of [' / ', ' o ']) if (base.includes(sep)) base.split(sep).forEach(add);
+  alts.forEach((a) => add(stripMarkup(a)));
+  return [...out];
+}
+
+type Ans = string | { answer: string; alts?: string[] };
+
+/** Replace spans of answers with labels. Longest variants win; overlapping matches are merged into one blank. */
+function replaceAnswers(text: string, answers: Ans[], label: (i: number) => string): string {
+  const toks = wordSpans(text);
+  const marks: { s: number; e: number; i: number; len: number }[] = [];
+  answers.forEach((a, i) => {
+    const vars = typeof a === 'string' ? answerVariants(a) : answerVariants(a.answer, a.alts);
+    for (const v of vars) for (const [s, e] of findSpans(text, v, toks)) marks.push({ s, e, i, len: e - s });
+  });
+  if (!marks.length) return text;
+  marks.sort((a, b) => a.s - b.s || b.len - a.len);
+  const kept: typeof marks = [];
+  for (const m of marks) {
+    const last = kept[kept.length - 1];
+    if (last && m.s < last.e) {
+      last.e = Math.max(last.e, m.e);
+      last.i = Math.min(last.i, m.i);
+      continue;
+    }
+    kept.push({ ...m });
+  }
+  let out = '';
+  let pos = 0;
+  for (const m of kept) {
+    out += text.slice(pos, m.s) + label(m.i);
+    pos = m.e;
+  }
+  return out + text.slice(pos);
+}
+
+/** Blank EVERY occurrence of each answer and all its accepted variants (case/accent-insensitive). */
+export function blankAll(text: string, answers: Ans[], blank = '____'): string {
+  return replaceAnswers(text, answers, () => blank);
+}
+
+/** Numbered blanks "[1] ____" for definition-style cards. */
+export function blankNumbered(text: string, answers: Ans[]): string {
+  return replaceAnswers(text, answers, (i) => `[${i + 1}] ____`);
+}
+
+/** True when `phrase` occurs as whole words in `text`. */
+export function containsPhrase(text: string, phrase: string): boolean {
+  return findSpans(text, phrase).length > 0;
+}
+
+/** Keep only highlights of 1–4 words that appear in the card's term or prompt; drop duplicates. */
+export function filterHighlights(hl: unknown, card: Pick<Card, 'term' | 'prompt'>): string[] {
+  if (!Array.isArray(hl)) return [];
+  const term = stripMarkup(card.term);
+  const prompt = stripMarkup(card.prompt);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const h of hl) {
+    if (typeof h !== 'string') continue;
+    const t = stripMarkup(h).replace(/\s+/g, ' ').trim();
+    const n = normalize(t);
+    const words = n.split(' ').filter(Boolean).length;
+    if (!n || words > 4 || seen.has(n)) continue;
+    if (!containsPhrase(term, t) && !containsPhrase(prompt, t)) continue;
+    seen.add(n);
+    out.push(t);
+  }
+  return out;
+}
+
+/** Default green words: the pack's highlights; else the term when it appears in the prompt (cloze);
+ *  else the bold phrases of the linked reviewer definition that appear in the prompt; else none. */
+export function defaultHighlights(card: Pick<Card, 'term' | 'prompt' | 'highlights'>, linkedDefMarkup?: string): string[] {
+  const own = filterHighlights(card.highlights, card);
+  if (own.length) return own;
+  const term = stripMarkup(card.term);
+  if (containsPhrase(stripMarkup(card.prompt), term.replace(/\([^)]*\)/g, ' ').trim() || term)) return [term.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()];
+  if (linkedDefMarkup) return filterHighlights(boldWordsIn(linkedDefMarkup), card);
+  return [];
 }

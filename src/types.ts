@@ -2,16 +2,26 @@
 
 export type Markup = string;
 
-export type Block =
+/** Study modes a block / defs row / card can be left out of (Pack Studio toggles). */
+export type StudyMode = 'learn' | 'blurt' | 'recite';
+
+export interface DefItem {
+  term: string;
+  def: Block[];
+  exclude?: StudyMode[];
+}
+
+export type Block = (
   | { type: 'h2'; text: string }
   | { type: 'p'; text: Markup }
   | { type: 'note'; text: Markup }
-  | { type: 'list'; items: { text: Markup; level: number }[] }
-  | { type: 'defs'; items: { term: string; def: Block[] }[] }
-  | { type: 'table'; firstCol: boolean; head: Block[][]; rows: Block[][][] }
-  | { type: 'image'; src: string; width: number }
+  | { type: 'list'; items: { text: Markup; level: number }[]; count?: boolean }
+  | { type: 'defs'; items: DefItem[] }
+  | { type: 'table'; firstCol: boolean; head: Block[][]; rows: Block[][][]; cover?: number[] }
+  | { type: 'image'; src: string; width: number; alt?: string }
   | { type: 'side'; text: Block[]; images: string[] }
-  | { type: 'row'; cols: Block[][] };
+  | { type: 'row'; cols: Block[][] }
+) & { exclude?: StudyMode[] };
 
 export type BlockType = Block['type'];
 
@@ -31,6 +41,9 @@ export interface Card {
   term: string;
   prompt: string;
   alts?: string[];
+  /** Gizmo-style green words (1–4 words each) found in the term or prompt. */
+  highlights?: string[];
+  exclude?: StudyMode[];
 }
 
 export interface ReviewPack {
@@ -87,6 +100,7 @@ export interface LogEntry {
   override?: boolean;
   ms?: number;
   answer?: string;
+  early?: boolean;
 }
 
 export type ItemKind = 'folder' | 'pack' | 'document' | 'flashcards' | 'lesson' | 'card';
@@ -131,6 +145,8 @@ export interface CardEdit {
   prompt?: string;
   alts?: string[];
   highlights?: string[];
+  /** ids this card had before its text was edited in Pack Studio (progress carried over) */
+  prevIds?: string[];
   updatedAt: number;
 }
 
@@ -149,6 +165,7 @@ export interface PackRecord {
 
 export type AnswerWith = 'term' | 'definition' | 'both';
 export type AnswerStyle = 'mixed' | 'mc' | 'type' | 'flash';
+export type CardStyle = 'definition' | 'term';
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark';
@@ -156,6 +173,7 @@ export interface Settings {
   readingSize: number;
   answerStyle: AnswerStyle;
   answerWith: AnswerWith;
+  cardStyle: CardStyle;
   roundSize: number;
   hearts: boolean;
   lightning: boolean;
@@ -170,6 +188,12 @@ export interface Settings {
   vibrate: boolean;
   notify: boolean;
   notifyAsked?: boolean;
+  focus: Record<string, boolean>;
+  bedtime: string; // HH:MM, empty = off
+  goalXp: number;
+  reminder: string; // HH:MM, empty = off
+  boldHighlights: boolean;
+  autoAdvanceNoteSeen?: boolean;
   lastBackup?: number;
   backupDismissed?: number;
 }
@@ -180,11 +204,12 @@ export const DEFAULT_SETTINGS: Settings = {
   readingSize: 17,
   answerStyle: 'mixed',
   answerWith: 'term',
+  cardStyle: 'definition',
   roundSize: 10,
   hearts: true,
   lightning: true,
   hideOptions: false,
-  autoAdvanceMs: 700,
+  autoAdvanceMs: 0,
   newPerDay: 25,
   sound: true,
   volume: 0.6,
@@ -193,4 +218,9 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyGoal: 100,
   vibrate: true,
   notify: false,
+  focus: {},
+  bedtime: '23:00',
+  goalXp: 150,
+  reminder: '',
+  boldHighlights: false,
 };
