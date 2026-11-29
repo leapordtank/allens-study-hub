@@ -20,6 +20,13 @@ export interface Rewards {
   freezes: number;
   repairs: number;
   speedRunBest: Record<string, number>;
+  /** v3: XP earned per day (levels, goal ring, ghost race) */
+  xpByDay: Record<string, number>;
+  totalCorrect: number;
+  roundsDone: number;
+  perfectRounds: number;
+  achievements: Record<string, string>; // id → date earned
+  quests: { day: string; list: { id: string; progress: number; done: boolean }[] };
   updatedAt: number;
 }
 
@@ -39,8 +46,19 @@ export function emptyRewards(now = 0): Rewards {
     freezes: 0,
     repairs: 0,
     speedRunBest: {},
+    xpByDay: {},
+    totalCorrect: 0,
+    roundsDone: 0,
+    perfectRounds: 0,
+    achievements: {},
+    quests: { day: '', list: [] },
     updatedAt: now,
   };
+}
+
+/** Fill in fields added after a record was saved (older versions). */
+export function withDefaults(r: Partial<Rewards>): Rewards {
+  return { ...emptyRewards(r.updatedAt ?? 0), ...r } as Rewards;
 }
 
 export type QType = 'mc' | 'type' | 'flip' | 'tf' | 'match' | 'order' | 'fill';
@@ -50,15 +68,18 @@ export interface XpInput {
   correct: boolean;
   ms: number;
   lightning?: boolean;
+  /** combo multiplier from consecutive right answers */
+  combo?: number;
 }
 
 /** +10 per correct, + up to 10 speed bonus (linear 0–15 s), typing ×1.5, lightning ×2, flip 0. */
-export function xpFor({ qtype, correct, ms, lightning }: XpInput): { xp: number; multiplier: number } {
+export function xpFor({ qtype, correct, ms, lightning, combo }: XpInput): { xp: number; multiplier: number } {
   if (!correct || qtype === 'flip') return { xp: 0, multiplier: 1 };
   const speed = Math.round(10 * Math.max(0, 1 - Math.max(0, ms) / 15000));
   let mult = 1;
   if (qtype === 'type' || qtype === 'fill') mult *= 1.5;
   if (lightning) mult *= 2;
+  if (combo && combo > 1) mult *= combo;
   return { xp: Math.round((10 + speed) * mult), multiplier: mult };
 }
 
@@ -186,10 +207,15 @@ export function useHint(r: Rewards, firstThisRound: boolean, now = Date.now()): 
 }
 
 /** Merge two reward records (backup sync): max of totals, union of days, newer for the rest. */
-export function mergeRewards(a: Rewards, b: Rewards): Rewards {
+export function mergeRewards(a0: Rewards, b0: Rewards): Rewards {
+  const a = withDefaults(a0);
+  const b = withDefaults(b0);
   const newer = (b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a;
   const dayCounts: Record<string, number> = { ...a.dayCounts };
   for (const [k, v] of Object.entries(b.dayCounts ?? {})) dayCounts[k] = Math.max(dayCounts[k] ?? 0, v);
+  const xpByDay: Record<string, number> = { ...(a.xpByDay ?? {}) };
+  for (const [k, v] of Object.entries(b.xpByDay ?? {})) xpByDay[k] = Math.max(xpByDay[k] ?? 0, v);
+  const achievements = { ...(b.achievements ?? {}), ...(a.achievements ?? {}) };
   const best: Record<string, number> = { ...a.speedRunBest };
   for (const [k, v] of Object.entries(b.speedRunBest ?? {})) best[k] = Math.max(best[k] ?? 0, v);
   return {
@@ -201,6 +227,11 @@ export function mergeRewards(a: Rewards, b: Rewards): Rewards {
     frozenDays: [...new Set([...(a.frozenDays ?? []), ...(b.frozenDays ?? [])])].sort(),
     dayCounts,
     speedRunBest: best,
+    xpByDay,
+    achievements,
+    totalCorrect: Math.max(a.totalCorrect ?? 0, b.totalCorrect ?? 0),
+    roundsDone: Math.max(a.roundsDone ?? 0, b.roundsDone ?? 0),
+    perfectRounds: Math.max(a.perfectRounds ?? 0, b.perfectRounds ?? 0),
     updatedAt: Math.max(a.updatedAt ?? 0, b.updatedAt ?? 0),
   };
 }

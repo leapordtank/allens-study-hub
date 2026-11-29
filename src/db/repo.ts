@@ -5,7 +5,8 @@ import { DEFAULT_SETTINGS } from '../types';
 import { localDate } from '../core/dates';
 import { makeDueToday, newState } from '../core/scheduler';
 import { uuid } from '../core/ids';
-import { applyFreeze, countQuestion, emptyRewards, refillHearts, type Rewards } from '../core/rewards';
+import { applyFreeze, countQuestion, emptyRewards, refillHearts, withDefaults, type Rewards } from '../core/rewards';
+import { ensureQuests } from '../core/gamify';
 import { initialTimer, type TimerState } from '../core/timer';
 
 // ---- change notifications ----
@@ -475,8 +476,9 @@ export async function touchRecite(packId: string, lessonId: string): Promise<voi
 // ---- rewards ----
 export async function getRewards(now = Date.now()): Promise<Rewards> {
   const row = await db.rewards.get('me');
-  const base: Rewards = row ? (({ key: _k, ...r }) => r)(row) : emptyRewards(now);
-  return applyFreeze(refillHearts(base, now), localDate(new Date(now)), now);
+  const base: Rewards = row ? withDefaults((({ key: _k, ...r }) => r)(row)) : emptyRewards(now);
+  const today = localDate(new Date(now));
+  return ensureQuests(applyFreeze(refillHearts(base, now), today, now), today);
 }
 export async function putRewards(r: Rewards): Promise<void> {
   await db.rewards.put({ ...r, key: 'me', updatedAt: Date.now() });

@@ -209,7 +209,9 @@ export function roundOutcome(
       typedOnce: old.typedOnce || rc.typedOk,
     };
     if (rc.done || lapsed) {
-      let s = scheduleAfterSession(counted, lapsed, today, examDate);
+      // reviewing a card that is not due yet is an early review (never hurts the schedule)
+      const early = !!states[rc.cardId] && old.box > 0 && !isDue(old, today, examDate);
+      let s = scheduleAfterSession(counted, lapsed, today, examDate, { early });
       if (lapsed) s = { ...s, forgottenAt: today };
       else if (rc.done) s = { ...s, forgottenAt: undefined };
       if (r.opts.style === 'mc' && !s.typedOnce && s.box >= 2) {
@@ -224,7 +226,15 @@ export function roundOutcome(
 
 // ---------- picking cards ----------
 
-export type Scope = { kind: 'pack' } | { kind: 'lesson'; lessonId: string } | { kind: 'due' } | { kind: 'missed' };
+export type Scope =
+  | { kind: 'pack' } // Smart: due + new
+  | { kind: 'everything' } // review ahead
+  | { kind: 'weakest'; lessonId?: string }
+  | { kind: 'endless' }
+  | { kind: 'lesson'; lessonId: string }
+  | { kind: 'due' }
+  | { kind: 'missed' }
+  | { kind: 'cards'; ids: string[] };
 
 /** Order: due Forgotten cards, due review cards (oldest first), then new cards in source order (capped). */
 export function pickPool(
@@ -232,10 +242,16 @@ export function pickPool(
   states: Map<string, CardState>,
   scope: Scope,
   today: string,
-  opts: { examDate?: string; newCap: number; size: number },
+  opts: { examDate?: string; newCap: number; size: number; rng?: () => number },
 ): Card[] {
   let list = cards;
   if (scope.kind === 'lesson') list = cards.filter((c) => c.lesson === scope.lessonId);
+  if (scope.kind === 'cards') return cards.filter((c) => scope.ids.includes(c.id)).slice(0, Math.max(opts.size, scope.ids.length));
+  if (scope.kind === 'weakest') {
+    const pool = scope.lessonId ? cards.filter((c) => c.lesson === scope.lessonId) : cards;
+    return weakest(pool, states, today).slice(0, opts.size);
+  }
+  if (scope.kind === 'endless') return weightedSample(cards, states, opts.size, opts.rng ?? Math.random);
   const due = (c: Card) => {
     const s = states.get(c.id);
     return !!s && isDue(s, today, opts.examDate);
@@ -253,11 +269,48 @@ export function pickPool(
     .filter((c) => !states.get(c.id)?.forgottenAt)
     .sort((a, b) => (states.get(a.id)!.due < states.get(b.id)!.due ? -1 : states.get(a.id)!.due > states.get(b.id)!.due ? 1 : 0));
   const out = [...forgotten, ...review];
+  if (scope.kind === 'everything') {
+    // review ahead: then every studied card that isn't due yet, soonest first
+    const ahead = list
+      .filter((c) => (states.get(c.id)?.box ?? 0) > 0 && !out.includes(c))
+      .sort((a, b) => (states.get(a.id)!.due < states.get(b.id)!.due ? -1 : 1));
+    out.push(...ahead);
+  }
   if (scope.kind !== 'due') {
     const fresh = list.filter((c) => (states.get(c.id)?.box ?? 0) === 0 && !out.includes(c)).slice(0, opts.newCap);
     out.push(...fresh);
   }
   return out.slice(0, opts.size);
+}
+
+/** Weakest first: most lapses, lowest box, most recent miss. New cards come last. */
+export function weakest(cards: Card[], states: Map<string, CardState>, today: string): Card[] {
+  const score = (c: Card) => {
+    const s = states.get(c.id);
+    if (!s || s.box === 0) return -1;
+    const recent = s.lastLapse ? Math.max(0, 14 - daysBetween(s.lastLapse, today)) : 0;
+    return s.lapses * 10 + (6 - s.box) * 4 + recent + (s.forgottenAt ? 5 : 0);
+  };
+  return [...cards].sort((a, b) => score(b) - score(a));
+}
+
+/** Endless mode: a weak-weighted random sample from the whole pack. */
+export function weightedSample(cards: Card[], states: Map<string, CardState>, size: number, rng: () => number = Math.random): Card[] {
+  const pool = cards.map((c) => {
+    const s = states.get(c.id);
+    const w = 1 + (6 - (s?.box ?? 0)) + 2 * (s?.lapses ?? 0) + (s?.forgottenAt ? 3 : 0);
+    return { c, w };
+  });
+  const out: Card[] = [];
+  while (out.length < size && pool.length) {
+    const total = pool.reduce((a, x) => a + x.w, 0);
+    let r = rng() * total;
+    let i = 0;
+    while (i < pool.length - 1 && r >= pool[i].w) r -= pool[i++].w;
+    out.push(pool[i].c);
+    pool.splice(i, 1);
+  }
+  return out;
 }
 
 /** Pack mastery % = Σ min(box, 4) / (4 × cards). */

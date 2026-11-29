@@ -14,7 +14,15 @@ export function scheduleAfterSession(
   lapsed: boolean,
   today: string,
   examDate?: string,
+  opts: { early?: boolean } = {},
 ): CardState {
+  // Early review (card not due yet): a miss is a normal lapse; a right answer only promotes the card
+  // when at least half of its current interval has passed. Otherwise box and due date stay the same.
+  if (opts.early && !lapsed && s.box > 0) {
+    const interval = GAP[s.box] ?? 1;
+    const passed = s.lastReviewed ? daysBetween(s.lastReviewed, today) : interval;
+    if (passed < interval * 0.5) return { ...s, lastReviewed: today, updatedAt: Date.now() };
+  }
   const next: CardState = { ...s };
   if (lapsed) {
     next.box = 1;
