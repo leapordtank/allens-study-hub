@@ -184,7 +184,8 @@ export function RoundRunner({
   const orderSrc = useMemo(() => orderingSources(pack.data.lessons), [pack]);
   const edits = useRef(new Map<string, string[]>());
   const flashMode = round.opts.style === 'flash';
-  const heartsOn = settings.hearts && !flashMode;
+  // Keep it simple: no hearts, so studying is never blocked
+  const heartsOn = settings.hearts && !settings.simple && !flashMode;
 
   useEffect(() => {
     repo.getRewards().then((r) => {
@@ -518,7 +519,7 @@ export function RoundRunner({
       ],
       'Learn options',
     );
-  const heartsOnZero = () => settings.hearts && !!rewards && rewards.hearts <= 0 && rewards.superHearts <= 0;
+  const heartsOnZero = () => settings.hearts && !settings.simple && !!rewards && rewards.hearts <= 0 && rewards.superHearts <= 0;
   const toggleFocus = () => {
     const on = !settings.focus?.learn;
     void repo.setSetting('focus', { ...(settings.focus ?? {}), learn: on });
@@ -603,14 +604,16 @@ export function RoundRunner({
       <span title="XP this round" data-testid="xp">
         ⚡ {xp} XP{turn.lightning && !fb ? ' (2x)' : ''}
       </span>
-      <span className="combo" title={`Combo: ${combo} in a row`} data-testid="combo">
-        <span className="combo__bar" aria-hidden>
-          <i style={{ width: `${Math.min(100, (combo / 10) * 100)}%` }} />
+      {!settings.simple && (
+        <span className="combo" title={`Combo: ${combo} in a row`} data-testid="combo">
+          <span className="combo__bar" aria-hidden>
+            <i style={{ width: `${Math.min(100, (combo / 10) * 100)}%` }} />
+          </span>
+          {mult > 1 ? `×${mult}` : `${combo}`}
         </span>
-        {mult > 1 ? `×${mult}` : `${combo}`}
-      </span>
+      )}
       {rewards && <span title="Streak">🔥 {rewards.streak}</span>}
-      {rewards && (
+      {rewards && !settings.simple && (
         <span title="Coins" data-testid="coins">
           <Icon name="shop" /> {rewards.coins}
         </span>

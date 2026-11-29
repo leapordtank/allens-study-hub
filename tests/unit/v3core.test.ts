@@ -147,3 +147,16 @@ describe('ghost race and bedtime', () => {
     expect(pastBedtime(new Date(2026, 10, 29, 23, 5), '')).toBe(false);
   });
 });
+
+describe('hearts: one rule everywhere', () => {
+  it('+1 every 10 minutes up to 15; a break brings you back to at least 5', async () => {
+    const { emptyRewards, refillHearts, breakRefill, MAX_HEARTS, HEART_REFILL_MS } = await import('../../src/core/rewards');
+    expect(MAX_HEARTS).toBe(15);
+    expect(HEART_REFILL_MS).toBe(10 * 60 * 1000);
+    const r = { ...emptyRewards(0), hearts: 3, heartsUpdatedAt: 0 };
+    expect(refillHearts(r, 25 * 60 * 1000).hearts).toBe(5);
+    expect(refillHearts(r, 24 * 60 * 60 * 1000).hearts).toBe(15);
+    expect(breakRefill({ ...r, hearts: 0 }, 1).hearts).toBe(5);
+    expect(breakRefill({ ...r, hearts: 9 }, 1).hearts).toBe(9);
+  });
+});

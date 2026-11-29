@@ -26,7 +26,7 @@ const TOPICS: [string, string][] = [
   ['Getting started', 'Study menu → Import files… (or New pack…), then choose your .reviewpack.json, .docx or Quizlet .tsv. It shows up in My Library.'],
   ['Daily routine', 'Open Today (it opens by itself) and do the plan from top to bottom. When it says done, Extra practice is there if you want more.'],
   ['My Library', 'Double-click to open. Right-click (or long-press on a phone) for Rename, Move to…, Delete, Properties, Edit in Pack Studio and more. Deleted things go to the Recycle Bin.'],
-  ['Learn', 'Answer styles: Mixed, Multiple choice only, Type the answer, Flashcards only. Card style: Definition (green words blanked) or Term. Hearts go down when you miss; at 0, take a break or keep going with Flashcards.'],
+  ['Learn', 'Answer styles: Mixed, Multiple choice only, Type the answer, Flashcards only. Card style: Definition (green words blanked) or Term. Hearts (off in Keep it simple) go down when you miss; they refill +1 every 10 minutes up to 15, and at 0 a break gives you at least 5. You can always keep going with Flashcards.'],
   ['Hint, Reveal, Explain', 'Hint shows first letters of the blanked words (1 coin). Reveal shows the answer without losing a heart. Explain shows where the card comes from in your reviewer (blanked until you answer).'],
   ['Pack Studio', 'Click a block to edit it. Select words in a definition and press Marker to make them green words. The Learn / Blurt / Cover boxes choose where a block is used. Checks lists things to fix.'],
   ['Blurt', 'Write everything you remember about a lesson, then see what you missed. Missed facts become due today.'],

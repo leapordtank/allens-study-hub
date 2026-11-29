@@ -835,3 +835,14 @@ mark.find.is-current {
   padding: 4px 6px;
   font-family: var(--chrome-font);
 }
+
+.study-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em;
+  width: 100%;
+  min-height: 3em;
+  font-size: 1.05em;
+  justify-content: center;
+}

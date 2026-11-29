@@ -93,6 +93,13 @@ export function ControlPanel(): ReactElement {
   return (
     <div className="winbody winbody--pad">
       <fieldset className="group">
+        <legend>Keep it simple</legend>
+        <label className="check">
+          <input type="checkbox" checked={s.simple} onChange={(e) => set('simple', e.target.checked)} data-testid="cp-simple" /> Keep it simple (hides coins, shop, hearts, quests, ghost race, trophies and levels)
+        </label>
+        <p className="muted" style={{ margin: '4px 0 0' }}>Turn it off to bring them all back. Your progress is kept either way.</p>
+      </fieldset>
+      <fieldset className="group">
         <legend>Display</legend>
         <div className="formgrid">
           <label>Mode:</label>
@@ -154,6 +161,11 @@ export function ControlPanel(): ReactElement {
             <option value="700">Auto-advance after 0.7 s</option>
             <option value="1500">Auto-advance after 1.5 s</option>
           </Select>
+          <label>Study style:</label>
+          <Select value={s.studyStyle} onChange={(v) => set('studyStyle', v as Settings['studyStyle'])} label="Study style" testId="cp-studystyle">
+            <option value="termdef">Term + definition (for packs with terms)</option>
+            <option value="defonly">Definition only (no term)</option>
+          </Select>
           <label>Card style:</label>
           <Select value={s.cardStyle} onChange={(v) => set('cardStyle', v as Settings['cardStyle'])} label="Card style" testId="cp-cardstyle">
             <option value="definition">Definition: fill the green words (Gizmo)</option>
@@ -161,6 +173,9 @@ export function ControlPanel(): ReactElement {
           </Select>
         </div>
         <div className="stack" style={{ marginTop: 6 }}>
+          <label className="check">
+            <input type="checkbox" checked={s.hideAllGreen} onChange={(e) => set('hideAllGreen', e.target.checked)} data-testid="cp-hideall" /> Always hide every green word (nothing stays visible)
+          </label>
           <label className="check">
             <input type="checkbox" checked={s.hearts} onChange={(e) => set('hearts', e.target.checked)} data-testid="cp-hearts" /> Hearts
           </label>

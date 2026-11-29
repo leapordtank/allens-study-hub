@@ -44,7 +44,7 @@ Open **My Library**. Double-click (or tap) to open things. Right-click (or long-
 ## Learn mode
 
 - **Answer styles:** Mixed (best), Multiple choice only, Type the answer, Flashcards only. Change it any time with ⚙.
-- **Hearts ❤:** a wrong answer costs one. At zero, take a break, or keep going with Flashcards. They refill over time. You can switch hearts off in Control Panel.
+- **Hearts ❤:** a wrong answer costs one. At zero, take a break, or keep going with Flashcards. They refill +1 every 10 minutes (up to 15), and after a break you have at least 5. With Keep it simple on, hearts are hidden and never stop you.
 - **XP ⚡:** right answers give XP, more if you're quick. Typing and Lightning rounds give extra.
 - **Coins:** you get one for every question you get right on the first try. Spend them in the **Shop** on hints, Super Hearts, Streak Freezes and Repairs.
 - **Streak 🔥:** answer 10 questions in a day to keep it going. A Freeze covers a missed day. Repair a missed day from the last week in Today → History.

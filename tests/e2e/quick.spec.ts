@@ -41,7 +41,6 @@ test('Quick Add: paste, hide a word, Study now → a definition question with a 
   await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
   await q.getByTestId('quick-study').click(); // 5
   const l = win(page, 'learn');
-  await l.getByTestId('learn-start').click(); // 6
   await expect(l.getByTestId('question')).toBeVisible();
   await expect(l.getByTestId('def-passage').locator('.blank').first()).toBeVisible();
   await noHorizontalScroll(page);

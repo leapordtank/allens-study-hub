@@ -74,6 +74,12 @@ export function Today(): ReactElement {
             {plan.nextReview ? ` — next review ${prettyDate(plan.nextReview, today)}.` : ''}
           </div>
         )}
+        {data.packs.length > 0 && (
+          <button className="btn btn--default study-now" onClick={() => open('learn', { packId: nearest, scope: plan.allDone ? 'weakest' : 'pack', autostart: true })} data-testid="study-now">
+            <Icon name="learn" /> Study now
+            <span className="muted"> {plan.allDone ? 'Weakest cards' : 'Due cards first, then new ones'}</span>
+          </button>
+        )}
         {plan.packs.map((pp) => (
           <fieldset className="group" key={pp.packId} style={{ margin: 0 }}>
             <legend>{pp.title}</legend>
@@ -141,16 +147,23 @@ export function Today(): ReactElement {
             <div className="row" style={{ marginBottom: 4 }}>
               <GoalRing pct={goal.pct} size={30} />
               <span className="grow">
-                Daily goal: {goal.xp} / {s.goalXp} XP{goal.over ? ` (+${goal.over}%)` : ''} · Level {levelInfo(rewards.xpTotal).level}
+                Daily goal: {goal.xp} / {s.goalXp} XP{goal.over ? ` (+${goal.over}%)` : ''}
+                {s.simple ? '' : ` · Level ${levelInfo(rewards.xpTotal).level}`}
               </span>
-              <button className="btn btn--small" onClick={() => open('trophy')}>
-                <Icon name="trophy" /> Trophies
-              </button>
+              {!s.simple && (
+                <button className="btn btn--small" onClick={() => open('trophy')}>
+                  <Icon name="trophy" /> Trophies
+                </button>
+              )}
             </div>
-            <QuestList r={rewards} />
-            <div style={{ marginTop: 6 }}>
-              <GhostRace r={rewards} />
-            </div>
+            {!s.simple && (
+              <>
+                <QuestList r={rewards} />
+                <div style={{ marginTop: 6 }}>
+                  <GhostRace r={rewards} />
+                </div>
+              </>
+            )}
           </fieldset>
         )}
         {history && rewards && <StreakHistory days={rewards.streakDays} frozen={rewards.frozenDays} repairs={rewards.repairs} />}

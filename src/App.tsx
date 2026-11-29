@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Desktop } from './os/Desktop';
 import { WindowManager } from './os/WindowManager';
 import { BackupBalloon, Taskbar } from './os/Taskbar';
@@ -102,9 +102,12 @@ export function App(): ReactElement {
   }, [s.reminder]);
 
   // quests done, achievements and level-ups (healthy gamification: progress, never punishment)
+  const simpleRef = useRef(s.simple);
+  simpleRef.current = s.simple;
   useEffect(
     () =>
       repo.onGameEvent(async (e) => {
+        if (simpleRef.current) return; // Keep it simple: no pop-ups
         for (const q of e.quests) {
           chime('quest');
           toast(`Quest done: ${q.label}  +${q.xp} XP, +${q.coins} coins`);

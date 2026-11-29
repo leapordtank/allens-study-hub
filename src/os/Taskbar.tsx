@@ -11,7 +11,7 @@ import { localDate } from '../core/dates';
 import { goalProgress } from '../core/gamify';
 import { GoalRing } from '../apps/Trophies/Trophies';
 
-export function studyMenuItems(): MenuItem[] {
+export function studyMenuItems(simple = false): MenuItem[] {
   return [
     { label: 'Today', icon: 'today', onClick: () => open('today') },
     { label: 'My Library', icon: 'library', onClick: () => open('library') },
@@ -20,8 +20,7 @@ export function studyMenuItems(): MenuItem[] {
     { label: 'Cover…', icon: 'recite', onClick: () => open('library', { pick: 'recite' }) },
     { label: 'Timer', icon: 'timer', onClick: () => open('timer') },
     { label: 'Search', icon: 'search', onClick: () => open('search') },
-    { label: 'Shop', icon: 'shop', onClick: () => open('shop') },
-    { label: 'Trophies', icon: 'trophy', onClick: () => open('trophy') },
+    ...(simple ? [] : [{ label: 'Shop', icon: 'shop' as const, onClick: () => open('shop') }, { label: 'Trophies', icon: 'trophy' as const, onClick: () => open('trophy') }]),
     { sep: true },
     { label: 'Pack Studio (advanced)', icon: 'studio', onClick: () => open('studio') },
     { label: 'Quick Add', icon: 'studio', onClick: () => open('quickadd'), testId: 'menu-newpack' },
@@ -36,13 +35,14 @@ export function studyMenuItems(): MenuItem[] {
 }
 
 function StudyButton(): ReactElement {
+  const simple = useSettings().simple;
   return (
     <button
       className="btn startbtn"
       aria-haspopup="menu"
       onClick={(e) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        openMenu(r.left, r.top, studyMenuItems(), 'Study menu', true, 'Study Hub');
+        openMenu(r.left, r.top, studyMenuItems(simple), 'Study menu', true, 'Study Hub');
       }}
     >
       <Icon name="study" /> Study
@@ -126,7 +126,7 @@ export function Taskbar(): ReactElement {
       <div className="tray">
         <TrayTimer />
         <TrayGoal />
-        {s.hearts && rewards && (
+        {s.hearts && !s.simple && rewards && (
           <span className="tray__btn tray__hearts" title="Hearts" data-testid="tray-hearts">
             <Icon name="heart" /> {rewards.hearts}
             {rewards.superHearts > 0 && <span style={{ color: 'var(--super-heart)' }}>+{rewards.superHearts}</span>}

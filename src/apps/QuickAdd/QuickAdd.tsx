@@ -290,7 +290,7 @@ export function QuickAdd(): ReactElement {
 
   const studyNow = async () => {
     const pid = await save();
-    if (pid) open('learn', { packId: pid });
+    if (pid) open('learn', { packId: pid, autostart: true });
   };
 
   // ---------- paste screen ----------

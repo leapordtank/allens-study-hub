@@ -122,7 +122,7 @@ export function isOut(r: Rewards): boolean {
   return r.hearts <= 0 && r.superHearts <= 0;
 }
 
-/** When the break after running out of hearts ends, hearts refill to 5. */
+/** One rule everywhere: hearts start at 15 and refill +1 every 10 minutes (max 15). When the break after running out ends you get back to at least 5. */
 export function breakRefill(r: Rewards, now: number): Rewards {
   return { ...r, hearts: Math.max(r.hearts, 5), heartsUpdatedAt: now, updatedAt: now };
 }

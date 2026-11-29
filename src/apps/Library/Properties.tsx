@@ -33,12 +33,14 @@ export function Properties(): ReactElement {
   const [subject, setSubject] = useState('');
   const [color, setColor] = useState('');
   const [exam, setExam] = useState('');
+  const [styleSel, setStyleSel] = useState<'' | 'defonly' | 'termdef'>('');
   useEffect(() => {
     if (!it) return;
     setName(it.name);
     setSubject(it.subject ?? '');
     setColor(it.color ?? '');
     setExam(it.examDate ?? '');
+    setStyleSel(data?.row?.data.studyStyle ?? '');
     win.setTitle(`${it.name} Properties`);
   }, [it?.id]); // only when the dialog opens for an item, so unsaved edits are kept
   if (!data) return <div className="winbody winbody--pad">Loading…</div>;
@@ -48,6 +50,7 @@ export function Properties(): ReactElement {
   const size = (data.file?.size ?? 0) + (data.row ? JSON.stringify(data.row.data).length : 0);
   const apply = async () => {
     await repo.updateItem(id, { name: name.trim() || it.name, subject: subject.trim() || undefined, color: color || undefined, examDate: exam || undefined });
+    if (data?.row && (data.row.data.studyStyle ?? '') !== styleSel) await repo.putPackData(id, { ...data.row.data, studyStyle: styleSel || undefined });
     toast('Properties saved.');
   };
   return (
@@ -111,6 +114,12 @@ export function Properties(): ReactElement {
                 <span>{fmtSize(size)}</span>
                 <span>Cards:</span>
                 <span>{data.row?.data.cards.length ?? 0}</span>
+                <label htmlFor="pr-style">Study style:</label>
+                <select id="pr-style" className="field" value={styleSel} onChange={(e) => setStyleSel(e.target.value as '' | 'defonly' | 'termdef')} data-testid="pr-style">
+                  <option value="">Use my default (Control Panel)</option>
+                  <option value="defonly">Definition only</option>
+                  <option value="termdef">Term + definition</option>
+                </select>
               </>
             )}
           </div>

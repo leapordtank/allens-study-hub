@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Icon } from '../../os/icons';
 import * as repo from '../../db/repo';
-import { useLive, reducedMotion } from '../shared/hooks';
+import { useLive, useSettings, reducedMotion } from '../shared/hooks';
 import { addXp, levelInfo } from '../../core/gamify';
 import type { PackRecord } from '../../types';
 import { forgottenCards } from '../../core/memorise';
@@ -57,7 +57,8 @@ export function RoundComplete({
   useEffect(() => {
     nextPreview?.().then(setNext);
   }, []);
-  const lv = rewards ? levelInfo(rewards.xpTotal) : null;
+  const simple = useSettings().simple;
+  const lv = rewards && !simple ? levelInfo(rewards.xpTotal) : null;
   const win = useWin();
   const [more, setMore] = useState(false);
   const cards = new Map(pack.data.cards.map((c) => [c.id, c]));
