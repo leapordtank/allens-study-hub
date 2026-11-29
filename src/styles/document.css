@@ -855,3 +855,7 @@ mark.find.is-current {
   font-weight: 700;
   padding: 0 0.1em;
 }
+
+.rv-indent {
+  margin-left: 1.4em;
+}

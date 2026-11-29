@@ -7,6 +7,7 @@ import { stripMarkup } from '../../core/markup';
 import { highlightSegments } from '../../core/highlights';
 import { headingCount, lessonDefs, type DefItemRef } from '../../core/blocks';
 import { open } from '../../os/wm';
+import { useSettings } from './hooks';
 
 export type DefMark = 'got' | 'miss';
 
@@ -25,6 +26,7 @@ interface Ctx {
   revealAll: boolean;
   cards: Card[];
   greensOf: (c: Card) => string[];
+  indentDefs: boolean;
   /** inside a definition: how its text is covered (undefined = the page default; null = shown as it is) */
   defOpts?: TextOpts | null;
   /** green words of the card of the definition being shown: always drawn in green */
@@ -119,12 +121,14 @@ function SideFigs({ ids }: { ids: string[] }): ReactElement {
 }
 
 function Blocks({ blocks, keyPrefix, anchor }: { blocks: Block[]; keyPrefix: string; anchor?: string }): ReactElement {
+  const indent = useRC().indentDefs;
   return (
     <>
       {blocks.map((b, i) => {
         const prev = blocks[i - 1];
         const count = prev?.type === 'h2' ? headingCount(prev.text) : null;
-        const v = b.exclude?.includes('recite') ? <NoCover key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} /> : <BlockView key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} />;
+        const raw = b.exclude?.includes('recite') ? <NoCover key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} /> : <BlockView key={i} b={b} k={`${keyPrefix}.${i}`} counted={count} />;
+        const v = indent && b.type === 'defs' && prev?.type === 'h2' ? <div key={i} className="rv-indent">{raw}</div> : raw;
         return anchor ? (
           <div key={i} id={`blk-${anchor}-${i}`} className="rv-anchor">
             {v}
@@ -430,6 +434,7 @@ export function Reviewer({ pack, lessons, cover = false, marks = {}, onMark, rev
     revealAll,
     cards: pack.cards as Card[],
     greensOf: greensOf ?? ((c) => c.highlights ?? []),
+    indentDefs: useSettings().indentDefs,
     defRefs,
     marks,
     onMark: (ref, got) => {

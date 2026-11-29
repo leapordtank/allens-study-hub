@@ -174,6 +174,9 @@ export function ControlPanel(): ReactElement {
         </div>
         <div className="stack" style={{ marginTop: 6 }}>
           <label className="check">
+            <input type="checkbox" checked={s.indentDefs} onChange={(e) => set('indentDefs', e.target.checked)} data-testid="cp-indent" /> Indent definitions that follow a heading (Document view)
+          </label>
+          <label className="check">
             <input type="checkbox" checked={s.peekLetters} onChange={(e) => set('peekLetters', e.target.checked)} data-testid="cp-peek" /> Show the first letter of each hidden word (off = hide them completely)
           </label>
           <label className="check">

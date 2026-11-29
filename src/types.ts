@@ -206,6 +206,8 @@ export interface Settings {
   hideAllGreen: boolean;
   /** Learn: show the first letter of every hidden green word (off = hide them completely) */
   peekLetters: boolean;
+  /** Document view: indent definition rows that follow a heading */
+  indentDefs: boolean;
   /** global default for packs without their own setting */
   studyStyle: StudyStyle;
   /** "Keep it simple": hides coins, shop, hearts, quests, ghost race, trophies, levels */
@@ -244,6 +246,7 @@ export const DEFAULT_SETTINGS: Settings = {
   boldHighlights: true,
   hideAllGreen: true,
   peekLetters: false,
+  indentDefs: false,
   studyStyle: 'termdef',
   simple: true,
   cover: {},
