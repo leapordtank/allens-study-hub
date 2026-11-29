@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Icon } from '../../os/icons';
 import * as repo from '../../db/repo';
 import { useSettings, reducedMotion } from '../shared/hooks';
 import type { Card, CardState, PackRecord } from '../../types';
@@ -161,7 +162,9 @@ export function RoundRunner({
     if (out.updates.length) await repo.putStates(out.updates);
     return out.capped;
   }, [pack]);
-  useEffect(() => () => void save(roundRef.current), [save]);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => () => void saveRef.current(roundRef.current), []);
 
   const persistRewards = (r: Rewards) => {
     setRewards(r);
@@ -442,7 +445,7 @@ export function RoundRunner({
       {rewards && <span title="Streak">🔥 {rewards.streak}</span>}
       {rewards && (
         <span title="Coins" data-testid="coins">
-          🪙 {rewards.coins}
+          <Icon name="shop" /> {rewards.coins}
         </span>
       )}
       <span className="grow" />
@@ -471,7 +474,7 @@ export function RoundRunner({
           <style>{'@keyframes lightning { from { transform: scaleX(1) } to { transform: scaleX(0) } }'}</style>
         </div>
       )}
-      <div className={`page qcard ${flash}`} style={{ marginTop: 4, flex: 1, overflow: 'auto' }} data-qtype={turn.qtype} data-testid="question">
+      <div className={`page qcard ${flash}`} style={{ marginTop: 4, flex: 1, overflow: 'auto' }} data-qtype={turn.qtype} data-card={turn.cardId ?? ''} data-testid="question">
         {rc?.forgotten && <div className="tag-forgotten" data-testid="forgotten">Forgotten</div>}
         <QuestionView
           key={turn.startedAt}
@@ -743,6 +746,7 @@ function QuestionView({
                   disabled={done.includes(i) || !!fb}
                   onClick={() => setMatchState({ ...matchState, pickedTerm: i })}
                   data-testid="match-term"
+                  data-card={p.cardId}
                 >
                   {p.term}
                 </button>
@@ -757,7 +761,7 @@ function QuestionView({
                   onClick={() => pick(pi)}
                   title={q.pairs[pi].full}
                   data-testid="match-prompt"
-                  data-full={q.pairs[pi].full}
+                  data-card={q.pairs[pi].cardId}
                 >
                   {q.pairs[pi].prompt}
                 </button>

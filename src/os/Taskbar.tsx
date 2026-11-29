@@ -133,9 +133,15 @@ export function Taskbar(): ReactElement {
 /** Weekly backup reminder balloon. */
 export function BackupBalloon(): ReactElement | null {
   const s = useSettings();
+  // like a tray balloon, it fades after a while so it never sits on top of a window's buttons
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setShown(false), 12000);
+    return () => window.clearTimeout(t);
+  }, []);
   const has = useLive(async () => (await repo.allStates()).length > 0, []);
   const last = Math.max(s.lastBackup ?? 0, s.backupDismissed ?? 0);
-  if (!has || Date.now() - last < 7 * 86400000) return null;
+  if (!shown || !has || Date.now() - last < 7 * 86400000) return null;
   return (
     <div className="balloon" role="status">
       <button className="btn btn--small balloon__close" aria-label="Dismiss" onClick={() => repo.setSetting('backupDismissed', Date.now())}>

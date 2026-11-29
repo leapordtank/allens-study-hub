@@ -53,3 +53,8 @@
 :root[data-mode='dark'] .mbar .m-learning {
   background: #c9a227;
 }
+:root[data-mode='dark'] .btn:disabled,
+:root[data-mode='dark'] .menu__item:disabled {
+  color: #767676;
+  text-shadow: none;
+}

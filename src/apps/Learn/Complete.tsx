@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Icon } from '../../os/icons';
 import * as repo from '../../db/repo';
 import { useLive, reducedMotion } from '../shared/hooks';
 import type { PackRecord } from '../../types';
@@ -74,7 +75,7 @@ export function RoundComplete({
             <div className="bigstat" data-testid="round-xp">
               +<CountUp to={result.xp} /> XP
             </div>
-            <div className="muted">XP earned{result.coins ? ` · +${result.coins} 🪙` : ''}</div>
+            <div className="muted">XP earned{result.coins ? <> · +{result.coins} <Icon name="shop" /></> : null}</div>
           </div>
           <div>
             <div className="bigstat" data-testid="round-mastery">

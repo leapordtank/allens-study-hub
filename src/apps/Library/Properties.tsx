@@ -40,7 +40,7 @@ export function Properties(): ReactElement {
     setColor(it.color ?? '');
     setExam(it.examDate ?? '');
     win.setTitle(`${it.name} Properties`);
-  }, [it?.id, it?.updatedAt]);
+  }, [it?.id]); // only when the dialog opens for an item, so unsaved edits are kept
   if (!data) return <div className="winbody winbody--pad">Loading…</div>;
   if (!it) return <div className="winbody winbody--pad">This item no longer exists.</div>;
   const isPack = it.kind !== 'folder';

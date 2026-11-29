@@ -487,3 +487,7 @@ svg.px {
     transition: none !important;
   }
 }
+.stack > .check,
+.stack > .row > .check:first-child {
+  display: flex;
+}

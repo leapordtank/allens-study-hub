@@ -1,18 +1,19 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Runs against the production build (service worker + offline need it).
+// Runs against the production build (service worker + offline need it),
+// at iPhone 13 size and 1280×800, in light and dark mode.
+const phone = { ...devices['iPhone 13'], browserName: 'chromium' as const, defaultBrowserType: 'chromium' as const };
+const laptop = { browserName: 'chromium' as const, viewport: { width: 1280, height: 800 } };
+
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 90_000,
+  timeout: 120_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  workers: 1,
+  workers: 2,
   retries: 0,
   reporter: [['list']],
-  use: {
-    baseURL: 'http://localhost:4173/',
-    trace: 'retain-on-failure',
-  },
+  use: { baseURL: 'http://localhost:4173/', trace: 'retain-on-failure' },
   webServer: {
     command: 'npm run build && npm run preview',
     url: 'http://localhost:4173/',
@@ -20,8 +21,9 @@ export default defineConfig({
     timeout: 180_000,
   },
   projects: [
-    // iPhone 13 size and user agent, run in Chromium (reliable service-worker support in CI)
-    { name: 'iphone13', use: { ...devices['iPhone 13'], browserName: 'chromium', defaultBrowserType: 'chromium' } },
-    { name: 'laptop', use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
+    { name: 'phone-light', use: { ...phone, colorScheme: 'light' } },
+    { name: 'phone-dark', use: { ...phone, colorScheme: 'dark' } },
+    { name: 'laptop-light', use: { ...laptop, colorScheme: 'light' } },
+    { name: 'laptop-dark', use: { ...laptop, colorScheme: 'dark' } },
   ],
 });

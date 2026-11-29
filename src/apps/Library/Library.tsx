@@ -96,7 +96,9 @@ export function Library(): ReactElement {
     else openItem(it);
   };
 
-  const fileMenu = (): MenuItem[] => [
+  const fileMenu = (targets: Item[] = selItems): MenuItem[] => {
+    const one = targets.length === 1 ? targets[0] : null;
+    return [
     { label: 'New Folder', keys: 'Ctrl+Shift+N', icon: 'folder', onClick: () => newFolder(folder) },
     { label: 'Import files…', icon: 'import', onClick: () => open('import', { folderId: folder }) },
     { sep: true },
@@ -111,8 +113,8 @@ export function Library(): ReactElement {
       : []),
     { sep: true },
     { label: 'Rename', keys: 'F2', disabled: !one, onClick: () => one && setRenaming(one.id) },
-    { label: 'Move to…', disabled: !selItems.length, onClick: () => moveItems(selItems) },
-    { label: 'Delete', keys: 'Del', disabled: !selItems.length, onClick: () => deleteItems(selItems).then((ok) => ok && setSel([])), testId: 'menu-delete' },
+    { label: 'Move to…', disabled: !targets.length, onClick: () => moveItems(targets) },
+    { label: 'Delete', keys: 'Del', disabled: !targets.length, onClick: () => deleteItems(targets).then((ok) => ok && setSel([])), testId: 'menu-delete' },
     { sep: true },
     { label: 'Merge into…', disabled: !one || one.kind === 'folder' || one.kind === 'document', onClick: () => one && mergeItem(one) },
     { label: 'Export', disabled: !one || one.kind === 'folder', onClick: () => one && exportItem(one) },
@@ -120,7 +122,8 @@ export function Library(): ReactElement {
     { label: one?.pinned ? 'Unpin from desktop' : 'Pin to desktop', disabled: !one, onClick: () => one && repo.updateItem(one.id, { pinned: !one.pinned }) },
     { sep: true },
     { label: 'Properties', keys: 'Alt+Enter', disabled: !one, onClick: () => one && openProperties(one), testId: 'menu-properties' },
-  ];
+    ];
+  };
 
   const onKey = (e: React.KeyboardEvent) => {
     if (renaming || (e.target as HTMLElement).tagName === 'INPUT') return;
@@ -282,7 +285,7 @@ export function Library(): ReactElement {
                     onRenamed={() => setRenaming(null)}
                     onMenu={(x, y) => {
                       if (!sel.includes(r.it.id)) setSel([r.it.id]);
-                      setTimeout(() => openMenu(x, y, fileMenu().slice(3), r.it.name), 0);
+                      openMenu(x, y, fileMenu(sel.includes(r.it.id) ? selItems : [r.it]).slice(3), r.it.name);
                     }}
                     onDropInto={(ids) => ids.forEach((id) => id !== r.it.id && repo.moveItem(id, r.it.id))}
                     dragIds={sel.includes(r.it.id) ? sel : [r.it.id]}
@@ -305,7 +308,7 @@ export function Library(): ReactElement {
                   onRenamed={() => setRenaming(null)}
                   onMenu={(x, y) => {
                     if (!sel.includes(r.it.id)) setSel([r.it.id]);
-                    setTimeout(() => openMenu(x, y, fileMenu().slice(3), r.it.name), 0);
+                    openMenu(x, y, fileMenu(sel.includes(r.it.id) ? selItems : [r.it]).slice(3), r.it.name);
                   }}
                   phone={phone}
                 />

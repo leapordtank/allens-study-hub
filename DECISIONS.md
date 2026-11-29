@@ -2,31 +2,39 @@
 
 Judgment calls made while building, where the spec left room or something had to give. Every one keeps the research rules (RESEARCH.md) intact.
 
-## Product details
+## v2 rebuild ("Classic 2000" launcher)
 
-- **Theme setting.** The spec asks for "system / light / dark" and also for four theme tiles. Settings shows the four tiles plus a "Match my phone" switch (Toon by day, Toon Night in dark mode), which is the default. That covers both without adding a fifth choice (R15).
-- **Auto-advance after a right answer** happens only when the typed answer matches an accepted answer exactly. When a typo was forgiven, the card waits for Continue and shows the exact spelling, so she sees the correct form (R5).
-- **Multiple-choice right answer.** The card moves to the typed stage and comes back 2–3 cards later instead of straight away, so the typed recall isn't just copying the options she just saw (R1, R3).
-- **"Both" answer direction** alternates per card and flips after each typed attempt. Q cards are always answered with the term.
-- **"Answer with: Definition"** on a short definition (≤ 5 words) uses the short-answer grader; longer ones use idea units.
-- **Practice anyway.** When nothing is due, Learn offers a practice round that does not change the schedule, so extra practice can't push cards to long gaps too early.
-- **Exam eve.** Every card in the pack is due, including new ones (the final relearning pass). A card relearned that evening is no longer due that evening, so the plan can reach ✓.
-- **New cards and the daily cap.** The 25/day cap counts cards that left box 0 today across all packs. On exam eve the cap is ignored for that pack.
-- **Blurt / Recite on cards never studied.** "Make due today" sets `box = min(box, 1)`, so a never-studied card stays new and appears in the first-pass plan instead of skipping its multiple-choice step.
-- **Blurt percentage** = facts recalled ÷ all facts. Partial facts are counted separately in the text.
-- **Blurt term weighting** ignores the parenthetical part of a term (a year or acronym), so writing "Tejeros" and "pulong" still counts as partial.
-- **Override warning** needs at least 5 graded answers in the last 7 days, so one override on the first day doesn't trigger it.
-- **Flashcard-only packs** (TSV with "New flashcard-only pack") get one lesson whose reviewer is a definition list of the cards, so Recite and Blurt also work.
-- **Progress-only sync files** carry pack ids, titles and exam dates (not the content), so an exam date set on one device reaches the other.
+- **Rebuilt in place.** The first build (four themes) was replaced. Git history is kept. A Dexie version 2 upgrade turns every old pack into a Library item at the root and keeps all card progress, logs and lesson records (`migrateV1`, tested in `tests/unit/backup.test.ts`). Backup files from the first build are converted on import.
+- **New-card mastery.** Section 7.1 says a new card needs "2 correct recalls, at least one typed", and recognition never gives the final recall. The engine follows that: multiple choice / true-false can count as the first recall, never the last. The unit tests check that a new card can't finish on recognition alone and that typing-only needs two typed recalls.
+- **Mixed, learning cards.** Typing ⅔ of the time; otherwise multiple choice, or (rarely, once per round) match-the-pairs, which counts as recognition for the current card.
+- **Ordering questions** are a once-per-round bonus in Mixed (after the third question) when the pack has counted lists of 3–7 short items. They give XP but don't change any card's schedule, because a list isn't a card.
+- **Out of hearts.** The dialog's three choices all switch the round to Flashcards-only, so practice continues (R19). [Start break timer] also starts a break of the current preset's short-break length; when that break ends, hearts refill to 5.
+- **Override and hearts.** "I was right" gives back the heart the automatic grade took; "Actually wrong" takes one.
+- **Hint cost.** Bought hints are used first, then 1 coin, and the first hint of a round is free when you have no coins.
+- **Streak counting.** Learn questions count 1 each (flip cards don't). A Blurt counts its checked facts, and each Recite Got it / Missed counts 1.
+- **Speed run** uses multiple choice and true/false from the whole pack. It never changes boxes; misses only get the Forgotten tag.
+- **Exam eve / new cards / blurt gaps.** Same rules as the first build: on exam eve every card is due (a card relearned that evening stops being due), and "make due today" keeps never-studied cards new.
+- **Recite** opens the Document window with Cover mode on. Study menu → Recite… opens My Library with a hint to double-click the pack to recite.
+- **.docx conversion** happens once at import time (the original file is stored untouched and opens with "Open original"), so Learn/Blurt/Recite work immediately.
+- **Find** jumps between matching reviewer blocks and outlines the current one, instead of highlighting single words (React-rendered text can't be safely re-wrapped).
+- **Zoom** scales the reading font size, so text re-flows instead of overflowing the window.
+- **Taskbar tray** hides the clock and heart count on phones to keep the taskbar from overflowing at 360 px. The heart count is always in the Learn status strip.
+- **Coins icon.** The 🪙 emoji doesn't render on many Windows setups, so the pixel coin icon is used instead. ❤ ⚡ 🔥 render everywhere.
+- **Window session** saves open windows, positions and z-order to IndexedDB (debounced). Today opens at every start if it isn't already open.
+- **Study menu / tray** live in `os/Taskbar.tsx`, and the menu with its side band is in `os/ContextMenu.tsx` (shared with context menus), instead of separate `StartMenu.tsx` / `Tray.tsx` files.
+- **Share target.** The service worker (`public/share-target.js`, imported into the Workbox worker) stores shared files in a cache and opens `#/open/shared`; the Import window picks them up. File handlers use `launchQueue` when available.
 
-## Technical
+## Accessibility and colours
 
-- **iOS file picker:** no `accept` on iPhone/iPad (including iPadOS that reports itself as a Mac); format is detected by content everywhere.
-- **Fonts** are loaded with hand-written `@font-face` rules pointing at the `@fontsource` woff2 files (Latin + Latin-Ext only), so the old `.woff` duplicates are not bundled. Total 172 KB.
-- **Wobble** is an SVG displacement filter on a `::before` border layer of panels, buttons and cards in the Toon themes; text is never filtered. Grain and vignette are page-background images only, so they never sit over reading surfaces.
-- **Arcana panels** use a crimson left edge instead of a clip-path corner, because clip-path would cut off the hard shadow.
-- **Band text contrast.** The spec's header red `#D9483B` with white text is 4.25:1. Band text is always large display caps, so the contrast test holds it to the WCAG AA large-text level (3:1); all other pairs must reach 4.5:1.
-- **Right/wrong colours.** The spec's `#3E8E41` is used for borders and icons; text in that role uses a darker `--right-text` so it passes 4.5:1.
-- **Playwright** runs the "iPhone 13" project in Chromium with the iPhone 13 size and user agent. WebKit on Windows can't be relied on for service-worker and offline checks.
-- **Sample reviewer test.** If `samples/*.reviewpack.json` exists, the 360 px test uses it; otherwise it uses the mini fixture, so the test never skips.
-- **App icon** is drawn by `scripts/make-icons.mjs` (an original star with pie-cut eyes on a cream card), with no image libraries.
+- **Inactive title bar** starts at `#6E6E6E` instead of `#808080`, so its white text reaches 4.5:1.
+- **Active title bar text** gets a soft dark text shadow, so the white text stays readable where the `#0A246A → #A6CAF0` gradient gets light.
+- **Heart red** in light mode is `#A80000` for 4.5:1 on the grey face.
+- **Disabled buttons** in dark mode use `#767676` text, because the classic engraved style was invisible on charcoal.
+- The contrast unit test checks 21 text/background pairs in both modes.
+
+## Testing
+
+- Playwright runs four projects: iPhone 13 size (Chromium, iPhone user agent) and 1280×800, each in light and dark. WebKit on Windows isn't reliable for service-worker/offline checks.
+- `tests/unit/backup.test.ts` runs in the Node environment because fake-indexeddb can't store jsdom's Blob (needed for original .docx files).
+- If `samples/*.reviewpack.json` exist, the screenshot test imports them; otherwise it uses the mini fixture, so no test is ever skipped.
+- The app icon is original pixel art drawn by `scripts/make-icons.mjs`.

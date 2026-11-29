@@ -121,7 +121,7 @@ export function Today(): ReactElement {
         <span>
           Focus today: {Math.round(data.focusToday)} / {s.dailyGoal} min
         </span>
-        <span>🪙 {rewards?.coins ?? 0}</span>
+        <span><Icon name="shop" /> {rewards?.coins ?? 0}</span>
       </div>
     </>
   );

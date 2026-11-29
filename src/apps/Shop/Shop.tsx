@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { Icon } from '../../os/icons';
 import * as repo from '../../db/repo';
 import { useLive } from '../shared/hooks';
 import { buy, SHOP, type ShopItem } from '../../core/rewards';
@@ -12,7 +13,7 @@ export function Shop(): ReactElement {
     <>
       <div className="winbody winbody--pad">
         <p style={{ marginTop: 0 }}>
-          You have <strong data-testid="shop-coins">🪙 {r.coins}</strong> coins. Earn 1 coin for every question you get right on the first try.
+          You have <strong data-testid="shop-coins"><Icon name="shop" /> {r.coins}</strong> coins. Earn 1 coin for every question you get right on the first try.
         </p>
         <div className="listview" role="list">
           {(Object.keys(SHOP) as ShopItem[]).map((k) => (
@@ -32,7 +33,7 @@ export function Shop(): ReactElement {
                   }
                 }}
               >
-                {SHOP[k].price} 🪙
+                {SHOP[k].price} <Icon name="shop" />
               </button>
             </div>
           ))}

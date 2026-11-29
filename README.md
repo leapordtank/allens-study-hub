@@ -2,61 +2,83 @@
 
 *my self-specified study launcher*
 
-Your reviewers and flashcards, on your phone and laptop. Works with no internet after the first visit. No account, no AI, nothing leaves your device.
+A little desktop for studying, on your phone and laptop. It opens your reviewers in windows, quizzes you, and has a focus timer. It works with no internet after the first visit. No account, no AI, nothing leaves your device.
 
 ## Put it on your phone
 
-**iPhone:** open the app link in **Safari** → tap **Share** (the square with the arrow) → **Add to Home Screen** → **Add**.
-Always open it from the home-screen icon. That keeps your progress safe (iPhone can clear websites you don't use for a week, but not home-screen apps).
+**iPhone:** open the app link in **Safari** → tap **Share** (square with an arrow) → **Add to Home Screen** → **Add**.
+Always open it from the home-screen icon. That keeps your progress safe.
 
-**Android:** open the link in **Chrome** → tap **⋮** → **Install app** (or **Add to Home screen**).
+**Android:** open the link in **Chrome** → **⋮** → **Install app**. After installing, you can also share a file from another app straight into Study Hub.
 
 ## Put it on your laptop
 
-Open the link in **Chrome** or **Edge** → click the small **install** icon at the right end of the address bar → **Install**.
+Open the link in **Chrome** or **Edge** → click the small **install** icon at the end of the address bar → **Install**. Then you can right-click a `.docx` or `.reviewpack.json` → **Open with → Study Hub**.
 
 ## Import your reviewer
 
-1. Get your file from the chat (the `.reviewpack.json` is best; a `.docx` reviewer or a Quizlet `.tsv` also works).
-   On a phone, save it to your **Files** app first.
-2. In Study Hub: **Library → Import → Choose files**, pick the file, check the preview, tap **Save pack**.
-   On a laptop you can also drag the file onto the window.
+1. Get the file from the chat. The `.reviewpack.json` is best; a `.docx` reviewer or a Quizlet `.tsv` works too. On a phone, save it to your **Files** app first.
+2. In Study Hub: **Study** button → **Import files…** → **Choose files…**, check the preview, pick a folder, press **Save**. On a laptop you can also drag the file onto the desktop.
 3. Got an updated reviewer? Import it again and choose **Update existing pack (keep progress)**.
-
-Tip: open the pack, tap **Pack menu**, and set your **exam date**. The app then plans your reviews so everything is fresh the day before.
 
 ## Daily routine
 
-Open **Today** and do the plan from top to bottom. Each item turns into a ✓ when it's done.
-When it says *You're done for today ✓*, you're done. The night before an exam: do the full pass, sleep, then a short top-up in the morning. No all-nighter.
+1. Open Study Hub. **Today** opens by itself.
+2. Start the **Timer** (taskbar tray, bottom right).
+3. Do the plan from top to bottom: Blurt → Learn → First pass → Recite. Each item gets a ✓ when it's done.
 
-## What each mode does
+The night before an exam: do the full pass, **sleep**, then a short top-up in the morning. No all-nighter.
 
-- **Learn:** see the definition, pick or type the term. New cards need two right typed answers; misses come back later.
-- **Blurt:** write everything you remember about a lesson, then see exactly what you missed.
-- **Recite:** your real reviewer with the answers covered. Say it, then tap to check.
-- **Search:** find any word in all your reviewers (accents don't matter).
-- **Focus timer:** 25 minutes of study, 5 minutes of break.
+## Managing your Library
+
+Open **My Library**. Double-click (or tap) to open things. Right-click (or long-press) for:
+
+- **Rename** (F2), **Move to…**, **Delete** (Del)
+- **Properties** (Alt+Enter): name, subject, colour, **exam date**, and the lessons (rename, reorder, delete)
+- **Merge into…**, **Export**, **Reset progress…**, **Pin to desktop**
+
+**New Folder** is in the toolbar. Deleted things go to the **Recycle Bin**, where you can **Restore** them. Only **Empty Recycle Bin** deletes for good (things also clear out after 30 days).
+
+## Learn mode
+
+- **Answer styles:** Mixed (best), Multiple choice only, Type the answer, Flashcards only. Change it any time with ⚙.
+- **Hearts ❤:** a wrong answer costs one. At zero, take a break, or keep going with Flashcards. They refill over time. You can switch hearts off in Control Panel.
+- **XP ⚡:** right answers give XP, more if you're quick. Typing and Lightning rounds give extra.
+- **Coins:** you get one for every question you get right on the first try. Spend them in the **Shop** on hints, Super Hearts, Streak Freezes and Repairs.
+- **Streak 🔥:** answer 10 questions in a day to keep it going. A Freeze covers a missed day. Repair a missed day from the last week in Today → History.
+- **Hint** shows first letters. **Reveal** shows the answer (no heart lost). **Explain** shows where the card comes from in your reviewer.
 
 ## Studying on both phone and laptop
 
-There's no server, so you move your progress with a small file:
+There's no server, so you carry your progress in a small file:
 
-1. At the end of a study session, on the device you used: **Settings → Export progress only**. Send the file to yourself (Messenger, AirDrop, Drive…).
-2. On the other device: **Library → Import** and pick that file → **Merge into this device**.
+1. At the end of a study session, on the device you used: **Study → Backup & Sync… → Export progress only**. Send the file to yourself (Messenger, AirDrop, Drive…).
+2. On the other device: **Import files…** → pick that file → **Merge into this device**.
 
-Do it at the end of each session on whichever device you used. The newer progress always wins, so you won't lose anything. (Import the pack itself on both devices first.)
+The newer progress always wins, so nothing gets lost. Import the pack itself on both devices first.
 
 ## Backups
 
-**Settings → Export everything** saves one file with all your packs and progress. The app reminds you once a week. Keep the newest file somewhere safe, like Google Drive. To restore, import that file.
+**Backup & Sync → Export everything** saves one file with all your packs, files and progress. A little balloon reminds you once a week. Keep the newest file somewhere safe, like Google Drive. To restore, import it.
+
+## What each part does
+
+- **Today:** your plan for the day.
+- **Learn:** quiz rounds that bring back what you're about to forget.
+- **Blurt:** write everything you remember, then see what you missed.
+- **Recite:** your reviewer with the answers covered.
+- **Document window:** your reviewer, with Find, Zoom and "Study this".
+- **Card Editor:** fix a card's answer, add extra accepted answers, choose the green key words.
+- **Timer:** focus timer (24/6 by default, plus 12/3, 25/5, 50/10, Flowtime and your own).
+- **Search:** find any word in everything (accents don't matter).
+- **Control Panel:** light/dark mode and a few settings.
 
 ---
 
 ### For whoever maintains this
 
-- `npm install`, then `npm run dev` to work on it.
-- `npm run typecheck`, `npm test` (unit), `npm run e2e` (Playwright, builds first), `npm run build`.
+- `npm install`, then `npm run dev`.
+- `npm run typecheck`, `npm test` (unit), `npm run e2e` (Playwright; builds first), `npm run build`.
 - Without GitHub hosting: `npm run build && npm run preview` serves it on the laptop at http://localhost:4173. A phone needs the hosted (HTTPS) version, because offline mode (service workers) only works over HTTPS.
 - Pushing to `main` deploys to GitHub Pages (`.github/workflows/deploy.yml`).
-- See `RESEARCH.md` for why the app works the way it does and `DECISIONS.md` for judgment calls.
+- `RESEARCH.md` explains why it works this way; `DECISIONS.md` lists judgment calls.
