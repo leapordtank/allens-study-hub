@@ -283,3 +283,25 @@
 .switcher {
   bottom: auto;
 }
+
+/* focus mode: menu bars and toolbars hide; a small handle peeks them back */
+.win.is-focus:not(.is-peek) .menubar,
+.win.is-focus:not(.is-peek) .toolbar {
+  display: none;
+}
+.peek-handle {
+  position: absolute;
+  right: 6px;
+  top: calc(var(--title-h) + 4px);
+  z-index: 5;
+  min-width: 22px;
+  height: 14px;
+  padding: 0;
+  font-size: 9px;
+  line-height: 1;
+  border: 0;
+  background: var(--face);
+  box-shadow: var(--raised);
+  cursor: pointer;
+  opacity: 0.8;
+}

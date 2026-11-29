@@ -7,7 +7,7 @@ interface Box {
   id: number;
   title: string;
   text: ReactNode;
-  icon?: 'info' | 'warning' | 'question';
+  icon?: 'info' | 'warning' | 'question' | 'trophy';
   buttons: Btn[];
   input?: { value: string; label: string };
   custom?: (done: (v: string) => void) => ReactNode;

@@ -1,5 +1,5 @@
 // Tiny original chimes generated at runtime with the Web Audio API (no audio files).
-export type Chime = 'right' | 'wrong' | 'focusEnd' | 'breakEnd' | 'done';
+export type Chime = 'right' | 'wrong' | 'focusEnd' | 'breakEnd' | 'done' | 'combo' | 'levelup' | 'quest' | 'goal';
 
 let muted = false;
 let volume = 0.6;
@@ -32,6 +32,27 @@ const NOTES: Record<Chime, [number, number, number][]> = {
     [523, 0, 0.2],
     [659, 0.18, 0.2],
     [784, 0.36, 0.35],
+  ],
+  combo: [
+    [988, 0, 0.08],
+    [1319, 0.06, 0.08],
+    [1568, 0.12, 0.14],
+  ],
+  levelup: [
+    [523, 0, 0.12],
+    [659, 0.12, 0.12],
+    [784, 0.24, 0.12],
+    [1046, 0.36, 0.12],
+    [1319, 0.48, 0.35],
+  ],
+  quest: [
+    [784, 0, 0.1],
+    [1175, 0.1, 0.25],
+  ],
+  goal: [
+    [659, 0, 0.12],
+    [880, 0.12, 0.12],
+    [1175, 0.24, 0.3],
   ],
   done: [
     [523, 0, 0.12],

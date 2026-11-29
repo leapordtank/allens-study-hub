@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useWin } from '../../os/Window';
 import { open } from '../../os/wm';
 import * as repo from '../../db/repo';
-import { useLive } from '../shared/hooks';
+import { useLive, useSettings } from '../shared/hooks';
 import { Reviewer, type DefMark } from '../shared/Reviewer';
 import { menuFromElement, type MenuItem } from '../../os/ContextMenu';
 import { downloadBlob } from '../../db/backup';
@@ -13,6 +13,7 @@ import { Icon } from '../../os/icons';
 
 export function DocumentViewer(): ReactElement {
   const win = useWin();
+  const settings = useSettings();
   const id = win.props.id as string;
   const data = useLive(async () => ({ pack: await repo.getPack(id), item: await repo.getItem(id), file: await repo.getFile(id) }), [id]);
   const [cover, setCover] = useState(!!win.props.cover);
@@ -130,6 +131,8 @@ export function DocumentViewer(): ReactElement {
                 { label: 'Zoom in', onClick: () => setZoom((z) => Math.min(200, z + 10)) },
                 { label: 'Zoom out', onClick: () => setZoom((z) => Math.max(60, z - 10)) },
                 { label: 'Actual size', onClick: () => setZoom(100) },
+                { sep: true },
+                { label: `${settings.focus?.document ? '✓ ' : ''}Focus mode (Ctrl+.)`, onClick: () => repo.setSetting('focus', { ...(settings.focus ?? {}), document: !settings.focus?.document }) },
               ],
               'View',
             )

@@ -32,7 +32,10 @@ export type IconName =
   | 'backup'
   | 'library'
   | 'lesson'
-  | 'card';
+  | 'card'
+  | 'trophy'
+  | 'studio'
+  | 'quest';
 
 const K = '#000';
 const W = '#fff';
@@ -194,6 +197,25 @@ const ICONS: Record<IconName, [string, string][]> = {
     [W, 'M3 2h10v12H3z'],
     ['#2f5fb3', 'M5 4h6v1H5zM5 6h6v1H5zM5 8h4v1H5z'],
     [K, 'M2 1h12v1H2zM2 2h1v12H2zM13 2h1v12h-1zM2 14h12v1H2z'],
+  ],
+  trophy: [
+    ['#f2c12e', 'M3 1h10v5h-1v1h-1v1h-1v1H6V8H5V7H4V6H3z'],
+    ['#fbe08a', 'M5 2h2v4H5z'],
+    ['#c99a2e', 'M7 9h2v3H7zM5 12h6v2H5z'],
+    [K, 'M2 0h12v1H2zM2 1h1v5H2zM13 1h1v5h-1zM0 2h2v1H0zM14 2h2v1h-2zM0 3h1v2H0zM15 3h1v2h-1zM1 5h1v1H1zM14 5h1v1h-1zM3 6h1v1H3zM12 6h1v1h-1zM4 7h1v1H4zM11 7h1v1h-1zM5 8h1v1H5zM10 8h1v1h-1zM6 9h1v3H6zM9 9h1v3H9zM4 12h1v3H4zM11 12h1v3h-1zM4 15h8v1H4z'],
+  ],
+  studio: [
+    [W, 'M2 1h9l3 3v11H2z'],
+    ['#2f5fb3', 'M4 5h7v1H4zM4 7h5v1H4zM4 9h6v1H4z'],
+    ['#f2c12e', 'M10 8l4-4 2 2-4 4z'],
+    ['#c0392b', 'M9 11l1-3 2 2z'],
+    [K, 'M1 0h10v1H1zM1 1h1v15H1zM2 15h12v1H2zM14 4h1v4h-1zM11 1h1v3h3v1h-4z'],
+  ],
+  quest: [
+    ['#fff6c8', 'M3 1h10v14H3z'],
+    ['#1e8a3a', 'M5 4h1v1H5zM5 7h1v1H5zM5 10h1v1H5z'],
+    ['#2f5fb3', 'M7 4h4v1H7zM7 7h4v1H7zM7 10h3v1H7z'],
+    [K, 'M2 0h12v1H2zM2 1h1v15H2zM13 1h1v15h-1zM3 15h10v1H3z'],
   ],
   card: [
     [W, 'M1 4h14v9H1z'],

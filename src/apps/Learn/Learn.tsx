@@ -4,7 +4,9 @@ import * as repo from '../../db/repo';
 import { useLive, useSettings } from '../shared/hooks';
 import { localDate } from '../../core/dates';
 import { masteryPct, pickPool, startRound, type AnswerStyle, type Round, type Scope } from '../../core/memorise';
-import type { AnswerWith, Card, CardState, PackRecord } from '../../types';
+import type { AnswerWith, Card, CardState, CardStyle, PackRecord } from '../../types';
+import { learnableCards } from '../../core/exclude';
+import { toast } from '../../os/Dialog';
 import { Select } from '../shared/Bits';
 import { RoundRunner, type RoundResult } from './Round';
 import { RoundComplete, SpeedRun } from './Complete';
@@ -19,6 +21,7 @@ export interface LearnConfig {
   lightning: boolean;
   sounds: boolean;
   size: number;
+  cardStyle: CardStyle;
 }
 
 type Phase = { kind: 'start' } | { kind: 'round'; round: Round; pool: Card[]; before: number } | { kind: 'complete'; result: RoundResult; before: number; after: number } | { kind: 'speed' };
@@ -36,8 +39,17 @@ export function Learn(): ReactElement {
     const pid = (win.props.packId as string) || packs[0]?.id || '';
     const lessonId = win.props.lessonId as string | undefined;
     const sc = (win.props.scope as string) || (lessonId ? 'lesson' : 'pack');
-    const scope: Scope = sc === 'lesson' && lessonId ? { kind: 'lesson', lessonId } : sc === 'due' ? { kind: 'due' } : sc === 'missed' ? { kind: 'missed' } : { kind: 'pack' };
-    setCfg({ packId: pid, scope, style: s.answerStyle, answerWith: s.answerWith, hideOptions: s.hideOptions, lightning: s.lightning, sounds: s.sound, size: s.roundSize });
+    const ids = win.props.cardIds as string[] | undefined;
+    const scope: Scope =
+      ids?.length ? { kind: 'cards', ids }
+      : sc === 'lesson' && lessonId ? { kind: 'lesson', lessonId }
+      : sc === 'weakest' ? { kind: 'weakest', lessonId }
+      : sc === 'everything' ? { kind: 'everything' }
+      : sc === 'endless' ? { kind: 'endless' }
+      : sc === 'due' ? { kind: 'due' }
+      : sc === 'missed' ? { kind: 'missed' }
+      : { kind: 'pack' };
+    setCfg({ packId: pid, scope, style: s.answerStyle, answerWith: s.answerWith, hideOptions: s.hideOptions, lightning: s.lightning, sounds: s.sound, size: ids?.length ? Math.max(s.roundSize, ids.length) : sc === 'weakest' ? 20 : s.roundSize, cardStyle: s.cardStyle });
   }, [packs]);
 
   useEffect(() => {
@@ -54,7 +66,9 @@ export function Learn(): ReactElement {
     const all = await repo.allStates();
     const introducedToday = all.filter((x) => x.introduced === today).length;
     const exam = p.examDate && p.examDate >= today ? p.examDate : undefined;
-    const pool = pickPool(p.data.cards, states, c.scope, today, { examDate: exam, newCap: Math.max(0, s.newPerDay - introducedToday), size: c.size });
+    // cards left out of Learn in Pack Studio are skipped; New cards per day can be Unlimited
+    const newCap = s.newPerDay >= 9999 ? 9999 : Math.max(0, s.newPerDay - introducedToday);
+    const pool = pickPool(learnableCards(p.data), states, c.scope, today, { examDate: exam, newCap, size: c.size });
     if (!pool.length) return false;
     const st: Record<string, CardState | undefined> = {};
     pool.forEach((x) => (st[x.id] = states.get(x.id)));
@@ -94,6 +108,11 @@ export function Learn(): ReactElement {
         initial={phase.round}
         cfg={cfg}
         onDone={async (result) => {
+          // Endless: rounds keep coming until he stops
+          if (cfg.scope.kind === 'endless') {
+            toast(`Round done: +${result.xp} XP. Next round…`);
+            if (await begin(cfg)) return;
+          }
           const states = await repo.statesFor(pack.id);
           const fresh = await repo.getPack(pack.id);
           setPhase({ kind: 'complete', result, before: phase.before, after: masteryPct(fresh?.data.cards ?? pack.data.cards, states) });
@@ -113,9 +132,21 @@ export function Learn(): ReactElement {
           // nothing left in this lesson today: continue with the whole pack
           const whole = { ...cfg, scope: { kind: 'pack' as const } };
           if (cfg.scope.kind !== 'pack' && (await begin(whole))) return setCfg(whole);
+          // all caught up: keep going with the weakest cards (extra practice never hurts the schedule)
+          const weak = { ...cfg, scope: { kind: 'weakest' as const } };
+          if (await begin(weak)) return setCfg(weak);
           setPhase({ kind: 'start' });
         }}
         onSpeed={() => setPhase({ kind: 'speed' })}
+        nextPreview={async () => {
+          const today = localDate();
+          const states = await repo.statesFor(pack.id);
+          const exam = pack.examDate && pack.examDate >= today ? pack.examDate : undefined;
+          let pool = pickPool(learnableCards(pack.data), states, cfg.scope, today, { examDate: exam, newCap: s.newPerDay >= 9999 ? 9999 : s.newPerDay, size: cfg.size });
+          if (!pool.length) pool = pickPool(learnableCards(pack.data), states, { kind: 'pack' }, today, { examDate: exam, newCap: s.newPerDay, size: cfg.size });
+          if (!pool.length) pool = pickPool(learnableCards(pack.data), states, { kind: 'weakest' }, today, { newCap: 0, size: cfg.size });
+          return pool.length;
+        }}
       />
     );
   if (phase.kind === 'speed' && pack) return <SpeedRun pack={pack} onDone={() => setPhase({ kind: 'start' })} />;
@@ -147,8 +178,17 @@ function StartDialog({ packs, cfg, setCfg, begin }: { packs: PackRecord[]; cfg: 
       <fieldset className="group">
         <legend>Scope</legend>
         <div className="stack">
-          <label className="check">
-            <input type="radio" name="scope" checked={scopeKind === 'pack'} onChange={() => up({ scope: { kind: 'pack' } })} /> Whole pack
+          <label className="check" title="Cards due today plus new cards. The best everyday choice.">
+            <input type="radio" name="scope" checked={scopeKind === 'pack'} onChange={() => up({ scope: { kind: 'pack' } })} data-testid="scope-smart" /> Smart (due + new)
+          </label>
+          <label className="check" title="Also practise cards that aren't due yet. Early reviews never hurt your schedule.">
+            <input type="radio" name="scope" checked={scopeKind === 'everything'} onChange={() => up({ scope: { kind: 'everything' } })} data-testid="scope-everything" /> Everything (review ahead)
+          </label>
+          <label className="check" title="Most-missed and least-known cards first.">
+            <input type="radio" name="scope" checked={scopeKind === 'weakest'} onChange={() => up({ scope: { kind: 'weakest' } })} data-testid="scope-weakest" /> Weakest cards
+          </label>
+          <label className="check" title="Rounds keep coming from the whole pack, weakest cards more often, until you stop.">
+            <input type="radio" name="scope" checked={scopeKind === 'endless'} onChange={() => up({ scope: { kind: 'endless' } })} data-testid="scope-endless" /> Endless
           </label>
           <span className="row">
             <label className="check">
@@ -163,10 +203,18 @@ function StartDialog({ packs, cfg, setCfg, begin }: { packs: PackRecord[]; cfg: 
             </Select>
           </span>
           <label className="check">
-            <input type="radio" name="scope" checked={scopeKind === 'due'} onChange={() => up({ scope: { kind: 'due' } })} /> Due today
+            <input type="radio" name="scope" checked={scopeKind === 'missed'} onChange={() => up({ scope: { kind: 'missed' } })} /> Missed recently
+          </label>
+        </div>
+      </fieldset>
+      <fieldset className="group">
+        <legend>Card style</legend>
+        <div className="stack">
+          <label className="check">
+            <input type="radio" name="cardstyle" checked={cfg.cardStyle === 'definition'} onChange={() => up({ cardStyle: 'definition' })} data-testid="cardstyle-definition" /> Definition: fill the green words (default)
           </label>
           <label className="check">
-            <input type="radio" name="scope" checked={scopeKind === 'missed'} onChange={() => up({ scope: { kind: 'missed' } })} /> Missed recently
+            <input type="radio" name="cardstyle" checked={cfg.cardStyle === 'term'} onChange={() => up({ cardStyle: 'term' })} data-testid="cardstyle-term" /> Term: see the definition, give the term
           </label>
         </div>
       </fieldset>

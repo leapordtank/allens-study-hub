@@ -202,3 +202,20 @@
   background: rgba(10, 36, 106, 0.35);
   pointer-events: none;
 }
+
+/* focus mode: the taskbar auto-hides and comes back on hover / bottom-edge swipe */
+:root[data-taskbar='auto'] .taskbar {
+  transform: translateY(calc(100% - 3px));
+  transition: transform 150ms ease-out;
+}
+:root[data-taskbar='auto'] .taskbar:hover,
+:root[data-taskbar='auto'] .taskbar:focus-within,
+:root[data-taskbar='auto'] .taskbar.is-peek {
+  transform: none;
+}
+:root[data-taskbar='auto'] .win.is-max {
+  bottom: 3px !important;
+}
+:root[data-taskbar='auto'] .desktop {
+  bottom: 3px;
+}

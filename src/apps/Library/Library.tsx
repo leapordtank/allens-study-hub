@@ -4,7 +4,7 @@ import { open } from '../../os/wm';
 import { Icon, KIND_ICON } from '../../os/icons';
 import { openMenu, menuFromElement, useLongPress, type MenuItem } from '../../os/ContextMenu';
 import * as repo from '../../db/repo';
-import { useLive, usePhone } from '../shared/hooks';
+import { useLive, usePhone, useSettings } from '../shared/hooks';
 import type { Item } from '../../types';
 import { masteryPct } from '../../core/memorise';
 import { openItem } from '../shared/open';
@@ -22,6 +22,7 @@ interface Row {
 export function Library(): ReactElement {
   const win = useWin();
   const phone = usePhone();
+  const settings = useSettings();
   const pick = win.props.pick as string | undefined;
   const [folder, setFolder] = useState<string | null>((win.props.folderId as string) ?? null);
   const [view, setView] = useState<'icons' | 'details'>('details');
@@ -177,6 +178,8 @@ export function Library(): ReactElement {
               [
                 { label: `${view === 'icons' ? '• ' : ''}Icons`, onClick: () => setView('icons') },
                 { label: `${view === 'details' ? '• ' : ''}Details`, onClick: () => setView('details') },
+                { sep: true },
+                { label: `${settings.focus?.library ? '✓ ' : ''}Focus mode (Ctrl+.)`, onClick: () => repo.setSetting('focus', { ...(settings.focus ?? {}), library: !settings.focus?.library }) },
               ],
               'View',
             )

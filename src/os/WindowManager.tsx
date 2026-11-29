@@ -1,7 +1,8 @@
 import { useEffect, type ComponentType, type ReactElement } from 'react';
 import { close, cycle, getWm, useWm } from './wm';
 import { Window } from './Window';
-import { usePhone } from '../apps/shared/hooks';
+import { usePhone, useSettings } from '../apps/shared/hooks';
+import * as repo from '../db/repo';
 import type { AppId } from './appMeta';
 import { Today } from '../apps/Today/Today';
 import { Library } from '../apps/Library/Library';
@@ -42,6 +43,14 @@ const REGISTRY: Record<AppId, ComponentType> = {
 export function WindowManager(): ReactElement {
   const { wins, active } = useWm();
   const phone = usePhone();
+  const settings = useSettings();
+  // the taskbar auto-hides while the active window is in focus mode
+  const activeApp = wins.find((w) => w.id === active && !w.minimized)?.app;
+  useEffect(() => {
+    const auto = !!(activeApp && settings.focus?.[activeApp]);
+    if (auto) document.documentElement.dataset.taskbar = 'auto';
+    else delete document.documentElement.dataset.taskbar;
+  }, [activeApp, settings.focus]);
 
   // Alt+F4 / Ctrl+W closes the active window; Ctrl+` cycles windows
   useEffect(() => {
@@ -51,6 +60,12 @@ export function WindowManager(): ReactElement {
       if (((e.altKey && e.key === 'F4') || (e.ctrlKey && (e.key === 'w' || e.key === 'W'))) && a) {
         e.preventDefault();
         close(a);
+      }
+      // Ctrl+. toggles focus mode for the active window's app
+      if (e.ctrlKey && e.key === '.' && a) {
+        e.preventDefault();
+        const app = getWm().wins.find((w) => w.id === a)?.app;
+        if (app) void repo.getSettings().then((s) => repo.setSetting('focus', { ...(s.focus ?? {}), [app]: !s.focus?.[app] }));
       }
       if (e.ctrlKey && e.key === '`') {
         e.preventDefault();

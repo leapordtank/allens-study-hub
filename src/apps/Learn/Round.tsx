@@ -30,7 +30,24 @@ import {
   orderingSources,
   type Question,
 } from '../../core/questions';
-import { chooseBlank } from '../../core/highlights';
+import { blankAll, chooseBlank, defaultHighlights } from '../../core/highlights';
+import {
+  blankHints,
+  blankPassageText,
+  buildDefFlip,
+  buildDefMatch,
+  buildDefMc,
+  buildDefTf,
+  buildDefType,
+  buildPassage,
+  chooseBlanks,
+  gradeBlanks,
+  type Blank,
+  type DefQuestion,
+} from '../../core/defcards';
+import { addXp, comboMult, pastBedtime } from '../../core/gamify';
+import { isDue } from '../../core/scheduler';
+import { lessonDefs } from '../../core/blocks';
 import { accepted, gradeLong, gradeShort } from '../../core/grade';
 import { normalize } from '../../core/normalize';
 import { stripMarkup } from '../../core/markup';
@@ -60,13 +77,19 @@ export interface RoundResult {
 interface Turn {
   cardId: string | null; // null for the ordering bonus
   qtype: QType;
-  q: Question;
+  q: Question | DefQuestion;
   lightning: boolean;
   startedAt: number;
   revealOptions: boolean;
   removed: string[]; // options removed by hints
   hintText?: string;
+  /** definition style: the blanks this question hides */
+  blanks?: Blank[];
+  early: boolean;
 }
+
+const DEF_TYPES = ['dmc', 'dtype', 'dtf', 'dflip', 'dmatch'];
+export const isDefQ = (q: Question | DefQuestion): q is DefQuestion => DEF_TYPES.includes(q.type);
 
 interface Fb {
   correct: boolean;
@@ -81,10 +104,20 @@ interface Fb {
   revealed?: boolean;
   timedOut?: boolean;
   qtype: QType;
+  perBlank?: boolean[];
 }
 
-function answerOf(q: Question): string {
+function answerOf(q: Question | DefQuestion): string {
   switch (q.type) {
+    case 'dmc':
+      return q.answer;
+    case 'dtf':
+      return q.passage.blanks[0]?.answer ?? '';
+    case 'dtype':
+    case 'dflip':
+      return q.passage.blanks.map((b) => b.answer).join(' · ');
+    case 'dmatch':
+      return '';
     case 'mc':
     case 'type':
     case 'tf':
@@ -120,6 +153,11 @@ export function RoundRunner({
   const [turn, setTurn] = useState<Turn | null>(null);
   const [fb, setFb] = useState<Fb | null>(null);
   const [typed, setTyped] = useState('');
+  const [typedMulti, setTypedMulti] = useState<string[]>([]);
+  const [combo, setCombo] = useState(0);
+  const comboRef = useRef(0);
+  const typedRight = useRef(0);
+  const focus = !!settings.focus?.learn;
   const [flash, setFlash] = useState('');
   const [hideOptions, setHideOptions] = useState(cfg.hideOptions);
   const [lightningOn, setLightningOn] = useState(cfg.lightning);
@@ -145,7 +183,10 @@ export function RoundRunner({
   const heartsOn = settings.hearts && !flashMode;
 
   useEffect(() => {
-    repo.getRewards().then(setRewards);
+    repo.getRewards().then((r) => {
+      setRewards(r);
+      if (xpAtStart.current === null) xpAtStart.current = r.xpTotal;
+    });
     repo.statesFor(pack.id).then((m) => (states.current = m));
     repo.editsFor(pack.id).then((es) => es.forEach((e) => e.highlights?.length && edits.current.set(e.cardId, e.highlights)));
   }, [pack.id]);
@@ -160,8 +201,20 @@ export function RoundRunner({
     for (const id of Object.keys(r.cards)) st[id] = states.current.get(id);
     const out = roundOutcome(r, st, (id) => newState(pack.id, id, today), today, exam);
     if (out.updates.length) await repo.putStates(out.updates);
+    newlyMastered.current = out.updates.filter((u) => u.box >= 3 && (st[u.cardId]?.box ?? 0) < 3).length;
     return out.capped;
   }, [pack]);
+  const newlyMastered = useRef(0);
+  const xpAtStart = useRef<number | null>(null);
+
+  // green words: his Card Editor highlights, else the pack's / default ones (term in prompt, bold phrases)
+  const defMarkup = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of pack.data.lessons)
+      for (const d of lessonDefs(l, pack.data.cards)) if (d.cardId) m.set(d.cardId, d.def.map((b) => ('text' in b && typeof b.text === 'string' ? b.text : '')).join(' '));
+    return m;
+  }, [pack]);
+  const hlOf = useCallback((c: Card): string[] => edits.current.get(c.id) ?? defaultHighlights(c, defMarkup.get(c.id)), [defMarkup]);
   const saveRef = useRef(save);
   saveRef.current = save;
   useEffect(() => () => void saveRef.current(roundRef.current), []);
@@ -177,6 +230,7 @@ export function RoundRunner({
       window.clearTimeout(advanceT.current);
       setFb(null);
       setTyped('');
+      setTypedMulti([]);
       setFlash('');
       setExplain(false);
       setMatchState({ pickedTerm: null, done: [], wrong: false, heartTaken: false });
@@ -185,6 +239,14 @@ export function RoundRunner({
         void (async () => {
           const capped = await save(r);
           chime('done');
+          const all = Object.values(r.cards);
+          await repo.recordRound({
+            packId: pack.id,
+            typedRight: typedRight.current,
+            perfect: all.length > 0 && all.every((c) => c.misses === 0),
+            newlyMastered: newlyMastered.current,
+            xpBefore: xpAtStart.current ?? 0,
+          });
           onDone({ round: r, xp: xpRef.current, coins: coinsRef.current, capped, ms: Date.now() - r.startedAt, typeMisses: stats.typeMisses, times: stats.times });
         })();
         return;
@@ -192,13 +254,38 @@ export function RoundRunner({
       // one ordering bonus per round in Mixed, after a few questions
       if (r.opts.style === 'mixed' && !r.orderUsed && r.qIndex === 3 && orderSrc.length) {
         const src = orderSrc[Math.floor(Math.random() * orderSrc.length)];
-        setTurn({ cardId: null, qtype: 'order', q: buildOrder(src), lightning: false, startedAt: Date.now(), revealOptions: true, removed: [] });
+        setTurn({ cardId: null, qtype: 'order', q: buildOrder(src), lightning: false, startedAt: Date.now(), revealOptions: true, removed: [], early: false });
         return;
       }
       const rc = current(r)!;
       const card = cards.get(rc.cardId)!;
+      const st0 = states.current.get(card.id);
+      const early = !!st0 && st0.box > 0 && !isDue(st0, localDate(), pack.examDate && pack.examDate >= localDate() ? pack.examDate : undefined);
       const dirAnswer = rc.dir === 'term' ? stripMarkup(card.term) : stripMarkup(card.prompt);
       let qtype = pickType(r, rc, dirAnswer);
+
+      // Definition (Gizmo) style: the card as one passage with its green words blanked
+      const hl = cfg.cardStyle === 'definition' && rc.dir === 'term' ? hlOf(card) : [];
+      if (hl.length && qtype !== 'order') {
+        const chosen = chooseBlanks(hl, rc.box, (st0?.seen ?? 0) + rc.tries);
+        const passage = buildPassage(card, hl, chosen);
+        let dq: DefQuestion | null = null;
+        if (qtype === 'mc') dq = buildDefMc(card, passage, pack.data.cards, hlOf);
+        else if (qtype === 'tf') dq = buildDefTf(card, passage, pack.data.cards, hlOf);
+        else if (qtype === 'match') dq = buildDefMatch([card, ...pool.filter((c) => c.id !== card.id)], hlOf);
+        else if (qtype === 'flip') dq = buildDefFlip(card, passage);
+        if (!dq) {
+          qtype = r.opts.style === 'flash' || (r.opts.style === 'mc' && qtype === 'mc') ? 'flip' : 'type';
+          dq = qtype === 'flip' ? buildDefFlip(card, passage) : buildDefType(passage);
+        }
+        if (qtype === 'type') dq = buildDefType(passage);
+        const blanks = dq.type === 'dmatch' ? undefined : dq.passage.blanks;
+        const lightning = lightningOn && isLightning(r, rc, qtype, answerOf(dq));
+        setTypedMulti(blanks ? blanks.map(() => '') : []);
+        setTurn({ cardId: card.id, qtype, q: dq, lightning, startedAt: Date.now(), revealOptions: !hideOptions, removed: [], blanks, early });
+        return;
+      }
+
       let q: Question | null = null;
       if (qtype === 'type' && rc.dir === 'term' && rc.box >= 2) {
         const hl = edits.current.get(card.id) ?? cardHighlights(pack.data, card);
@@ -221,9 +308,9 @@ export function RoundRunner({
         if (qtype === 'type') q = buildType(card, rc.dir);
       }
       const lightning = lightningOn && isLightning(r, rc, qtype, answerOf(q));
-      setTurn({ cardId: card.id, qtype, q, lightning, startedAt: Date.now(), revealOptions: !hideOptions, removed: [] });
+      setTurn({ cardId: card.id, qtype, q, lightning, startedAt: Date.now(), revealOptions: !hideOptions, removed: [], early });
     },
-    [cards, pack, pool, hideOptions, lightningOn, orderSrc, save, onDone, stats],
+    [cards, pack, pool, hideOptions, lightningOn, orderSrc, save, onDone, stats, cfg.cardStyle, hlOf],
   );
 
   useEffect(() => {
@@ -243,7 +330,12 @@ export function RoundRunner({
 
   const card = turn?.cardId ? cards.get(turn.cardId) ?? null : null;
 
-  function finish(correct: boolean, given: string, extra: { revealed?: boolean; timedOut?: boolean; units?: IdeaUnitResult; exact?: boolean; expected?: string } = {}): void {
+  function finish(
+    correct: boolean,
+    given: string,
+    extra: { revealed?: boolean; timedOut?: boolean; units?: IdeaUnitResult; exact?: boolean; expected?: string } = {},
+    perBlank?: boolean[],
+  ): void {
     if (!turn || fb) return;
     const ms = Date.now() - turn.startedAt;
     const r = roundRef.current;
@@ -252,11 +344,17 @@ export function RoundRunner({
     let gained = 0;
     let lost: 'red' | 'super' | null = null;
     let rw = rewards;
+    // combo meter: consecutive right answers raise the multiplier; a miss resets it
+    const prevMult = comboMult(comboRef.current);
+    comboRef.current = correct ? comboRef.current + 1 : 0;
+    setCombo(comboRef.current);
+    if (correct && comboMult(comboRef.current) > prevMult) chime('combo');
+    if (correct && (turn.qtype === 'type' || turn.qtype === 'fill')) typedRight.current++;
     if (rw && !flashMode && turn.qtype !== 'flip') {
-      const x = xpFor({ qtype: turn.qtype, correct, ms, lightning: turn.lightning });
+      const x = xpFor({ qtype: turn.qtype, correct, ms, lightning: turn.lightning, combo: comboMult(comboRef.current) });
       gained = x.xp;
       const c = coinsFor(correct && firstTry);
-      rw = { ...rw, xpTotal: rw.xpTotal + gained, coins: rw.coins + c };
+      rw = addXp({ ...rw, coins: rw.coins + c, totalCorrect: rw.totalCorrect + (correct ? 1 : 0) }, gained, localDate());
       xpRef.current += gained;
       coinsRef.current += c;
       setXp(xpRef.current);
@@ -278,14 +376,15 @@ export function RoundRunner({
       next = answer(r, { qtype: turn.qtype, correct, ms });
     }
     if (turn.cardId)
-      void repo.addLogs([{ packId: pack.id, cardId: turn.cardId, lessonId: card?.lesson, ts: Date.now(), app: 'learn', qtype: turn.qtype, correct, ms, answer: given || undefined }]);
+      void repo.addLogs([{ packId: pack.id, cardId: turn.cardId, lessonId: card?.lesson, ts: Date.now(), app: 'learn', qtype: turn.qtype, correct, ms, answer: given || undefined, ...(turn.early ? { early: true } : {}) }]);
     setRound(next);
     const expected = extra.expected ?? answerOf(turn.q);
-    setFb({ correct, answer: given, expected, units: extra.units, exact: extra.exact ?? correct, before: r, xp: gained, lostHeart: lost, revealed: extra.revealed, timedOut: extra.timedOut, qtype: turn.qtype });
+    setFb({ correct, answer: given, expected, units: extra.units, exact: extra.exact ?? correct, before: r, xp: gained, lostHeart: lost, revealed: extra.revealed, timedOut: extra.timedOut, qtype: turn.qtype, perBlank });
     if (correct) {
       chime('right');
       setFlash(reducedMotion() ? '' : 'flash-right');
-      if (extra.exact ?? true) advanceT.current = window.setTimeout(() => nextTurn(next), settings.autoAdvanceMs);
+      // Continue by default (reading the feedback is where learning happens); auto-advance is opt-in
+      if ((extra.exact ?? true) && settings.autoAdvanceMs > 0) advanceT.current = window.setTimeout(() => nextTurn(next), settings.autoAdvanceMs);
     } else {
       chime('wrong');
       setFlash(reducedMotion() ? '' : 'flash-wrong shake');
@@ -295,6 +394,17 @@ export function RoundRunner({
   const submitTyped = () => {
     if (!turn || !card || fb) return;
     const q = turn.q;
+    if (q.type === 'dtype') {
+      if (typedMulti.every((t) => !t.trim())) return;
+      const ok = gradeBlanks(typedMulti, q.passage.blanks);
+      const exact = q.passage.blanks.every((b, i) => normalize(typedMulti[i] ?? '') === normalize(b.answer));
+      return finish(
+        ok.every(Boolean),
+        typedMulti.join(' · '),
+        { exact, expected: q.passage.blanks.map((b) => `[${b.n}] ${b.answer}`).join('   ') },
+        ok,
+      );
+    }
     if (q.type === 'fill') {
       const r = gradeShort(typed, { term: q.answer });
       return finish(r.correct, typed, { exact: normalize(typed) === normalize(q.answer) });
@@ -381,6 +491,7 @@ export function RoundRunner({
           },
         })),
         { sep: true },
+        { label: `${focus ? '✓ ' : ''}Focus mode (F)`, onClick: toggleFocus, testId: 'gear-focus' },
         { label: `${hideOptions ? '✓ ' : ''}Hide options initially`, onClick: () => setHideOptions((h) => !h) },
         { label: `${lightningOn ? '✓ ' : ''}Lightning rounds`, onClick: () => setLightningOn((h) => !h) },
         { label: `${settings.sound ? '✓ ' : ''}Sounds`, onClick: () => repo.setSetting('sound', !settings.sound) },
@@ -390,6 +501,15 @@ export function RoundRunner({
       'Learn options',
     );
   const heartsOnZero = () => settings.hearts && !!rewards && rewards.hearts <= 0 && rewards.superHearts <= 0;
+  const toggleFocus = () => {
+    const on = !settings.focus?.learn;
+    void repo.setSetting('focus', { ...(settings.focus ?? {}), learn: on });
+    // phones: Learn goes truly full-screen
+    if (window.innerWidth < 900 && document.fullscreenEnabled) {
+      if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    }
+  };
 
   // keyboard: 1–4 options, Enter submit/continue, Esc end round
   useEffect(() => {
@@ -397,16 +517,22 @@ export function RoundRunner({
       if (document.querySelector('.modal, .menu')) return;
       const winEl = document.activeElement?.closest('.win');
       if (winEl && !winEl.querySelector('[data-learn-round]')) return;
-      if (fb && e.key === 'Enter') {
+      const typing = (e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA';
+      if (fb && (e.key === 'Enter' || (e.key === ' ' && !typing))) {
         e.preventDefault();
         nextTurn(roundRef.current);
         return;
       }
+      if ((e.key === 'f' || e.key === 'F') && !typing && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        toggleFocus();
+        return;
+      }
       if (!turn || fb) return;
-      if (turn.q.type === 'mc' && /^[1-4]$/.test(e.key) && turn.revealOptions) {
+      if ((turn.q.type === 'mc' || turn.q.type === 'dmc') && /^[1-4]$/.test(e.key) && turn.revealOptions && !typing) {
         const opts = turn.q.options.filter((o) => !turn.removed.includes(o));
         const o = opts[Number(e.key) - 1];
-        if (o) finish(normalize(o) === normalize((turn.q as { answer: string }).answer), o);
+        if (o) finish(normalize(o) === normalize(turn.q.answer), o);
       }
     };
     window.addEventListener('keydown', k);
@@ -416,7 +542,7 @@ export function RoundRunner({
   if (!turn) return <div className="winbody winbody--pad">Loading…</div>;
   const rc = turn.cardId ? (fb ? fb.before : round).cards[turn.cardId] : null;
   const q = turn.q;
-  const canHint = !fb && (q.type === 'mc' || q.type === 'type' || q.type === 'fill');
+  const canHint = !fb && (q.type === 'mc' || q.type === 'type' || q.type === 'fill' || q.type === 'dmc' || q.type === 'dtype');
 
   const hint = () => {
     if (!rewards || !canHint) return;
@@ -424,14 +550,28 @@ export function RoundRunner({
     if (!h.ok) return void msgBox({ title: 'Hint', icon: 'info', text: 'You need 1 coin for a hint. Answer right on the first try to earn coins, or buy hints in the Shop.' });
     setFirstHint(false);
     persistRewards(h.rewards);
-    if (q.type === 'mc') {
+    if (q.type === 'mc' || q.type === 'dmc') {
       const wrong = q.options.filter((o) => normalize(o) !== normalize(q.answer) && !turn.removed.includes(o));
       if (wrong.length) setTurn({ ...turn, removed: [...turn.removed, wrong[Math.floor(Math.random() * wrong.length)]], revealOptions: true });
+    } else if (q.type === 'dtype') {
+      // letter masks only for the blanked words
+      setTurn({ ...turn, hintText: blankHints(q.passage.blanks).map((h, i) => `[${i + 1}] ${h}`).join('   ') });
     } else setTurn({ ...turn, hintText: hintMask(answerOf(q)) });
   };
 
   const passage = card && explain ? findPassage(pack.data, card) : null;
-  const strip = (
+  // Explain before answering shows the passage with the same blanks; in full only after answering
+  const explainText = passage ? (fb ? passage.text : turn.blanks ? blankPassageText(passage.text, turn.blanks) : blankAll(passage.text, card ? [{ answer: stripMarkup(card.term), alts: card.alts }] : [])) : '';
+  const mult = comboMult(combo);
+  const strip = focus ? (
+    // focus mode: the strip collapses to a thin progress line
+    <div className="focus-line" data-testid="focus-line" title={`${round.doneCount} / ${round.poolSize}`}>
+      <i style={{ width: `${round.poolSize ? (round.doneCount / round.poolSize) * 100 : 0}%` }} />
+      <button className="focus-peek" aria-label="Show status (leave focus mode)" onClick={toggleFocus}>
+        ▾
+      </button>
+    </div>
+  ) : (
     <div className="status-strip" aria-label="Round status" data-testid="status-strip">
       {heartsOn && rewards && (
         <span title="Hearts" data-testid="hearts">
@@ -441,6 +581,12 @@ export function RoundRunner({
       )}
       <span title="XP this round" data-testid="xp">
         ⚡ {xp} XP{turn.lightning && !fb ? ' (2x)' : ''}
+      </span>
+      <span className="combo" title={`Combo: ${combo} in a row`} data-testid="combo">
+        <span className="combo__bar" aria-hidden>
+          <i style={{ width: `${Math.min(100, (combo / 10) * 100)}%` }} />
+        </span>
+        {mult > 1 ? `×${mult}` : `${combo}`}
       </span>
       {rewards && <span title="Streak">🔥 {rewards.streak}</span>}
       {rewards && (
@@ -457,11 +603,18 @@ export function RoundRunner({
       </button>
     </div>
   );
+  const late = pastBedtime(new Date(), settings.bedtime);
+  const def = isDefQ(q);
 
   return (
-    <div className="winbody" data-learn-round style={{ padding: 4 }}>
+    <div className={`winbody${focus ? ' is-focus' : ''}`} data-learn-round style={{ padding: 4 }}>
       {strip}
-      <Progress value={round.doneCount} max={round.poolSize} label="Cards done" />
+      {!focus && <Progress value={round.doneCount} max={round.poolSize} label="Cards done" />}
+      {late && (
+        <div className="row" style={{ padding: '4px 2px' }} role="status" data-testid="bedtime">
+          🌙 Sleep helps you remember. Finish this round and rest?
+        </div>
+      )}
       {onBreak(timer.state) && (
         <div className="row" style={{ padding: '4px 2px' }} role="status">
           You&apos;re on a break 🙂 You can keep going if you want.
@@ -474,38 +627,71 @@ export function RoundRunner({
           <style>{'@keyframes lightning { from { transform: scaleX(1) } to { transform: scaleX(0) } }'}</style>
         </div>
       )}
-      <div className={`page qcard ${flash}`} style={{ marginTop: 4, flex: 1, overflow: 'auto' }} data-qtype={turn.qtype} data-card={turn.cardId ?? ''} data-testid="question">
+      <div
+        className={`page qcard ${flash}`}
+        style={{ marginTop: 4, flex: 1, overflow: 'auto' }}
+        data-qtype={turn.qtype}
+        data-style={def ? 'definition' : 'term'}
+        data-card={turn.cardId ?? ''}
+        data-testid="question"
+      >
         {rc?.forgotten && <div className="tag-forgotten" data-testid="forgotten">Forgotten</div>}
-        <QuestionView
-          key={turn.startedAt}
-          turn={turn}
-          fb={fb}
-          typed={typed}
-          setTyped={setTyped}
-          inputRef={inputRef}
-          onSubmit={submitTyped}
-          finish={finish}
-          revealOptions={() => setTurn({ ...turn, revealOptions: true })}
-          matchState={matchState}
-          setMatchState={setMatchState}
-          orderPicked={orderPicked}
-          setOrderPicked={setOrderPicked}
-          heartsOn={heartsOn}
-          rewards={rewards}
-          persistRewards={persistRewards}
-        />
-        {fb && <Feedback fb={fb} q={q} />}
+        {def ? (
+          <DefQuestionView
+            key={turn.startedAt}
+            q={q}
+            fb={fb}
+            turn={turn}
+            typed={typedMulti}
+            setTyped={setTypedMulti}
+            onSubmit={submitTyped}
+            finish={finish}
+            revealOptions={() => setTurn({ ...turn, revealOptions: true })}
+            matchState={matchState}
+            setMatchState={setMatchState}
+            heartsOn={heartsOn}
+            rewards={rewards}
+            persistRewards={persistRewards}
+          />
+        ) : (
+          <QuestionView
+            key={turn.startedAt}
+            turn={turn}
+            fb={fb}
+            typed={typed}
+            setTyped={setTyped}
+            inputRef={inputRef}
+            onSubmit={submitTyped}
+            finish={finish}
+            revealOptions={() => setTurn({ ...turn, revealOptions: true })}
+            matchState={matchState}
+            setMatchState={setMatchState}
+            orderPicked={orderPicked}
+            setOrderPicked={setOrderPicked}
+            heartsOn={heartsOn}
+            rewards={rewards}
+            persistRewards={persistRewards}
+          />
+        )}
+        {fb && (
+          // tap anywhere on the feedback to continue
+          <div onClick={() => nextTurn(roundRef.current)} style={{ cursor: 'pointer' }} data-testid="feedback-area">
+            <Feedback fb={fb} q={q} />
+          </div>
+        )}
         {explain && (
           <div className="fb" style={{ borderColor: 'var(--sel)' }} aria-label="Explain">
             <p className="fb__title">From your reviewer{passage ? ` (${passage.lessonTitle})` : ''}:</p>
             {passage ? (
               <>
                 <p style={{ margin: '4px 0' }}>
-                  <Markup text={passage.text} hl={new Set(normalize(stripMarkup(card!.term).replace(/\([^)]*\)/g, '')).split(' '))} />
+                  <Markup text={explainText} hl={fb ? new Set(normalize(stripMarkup(card!.term).replace(/\([^)]*\)/g, '')).split(' ')) : undefined} />
                 </p>
-                <button className="btn btn--small" onClick={() => open('document', { id: pack.id, block: passage.anchor, jump: Date.now() })}>
-                  Open in reviewer
-                </button>
+                {fb && (
+                  <button className="btn btn--small" onClick={() => open('document', { id: pack.id, block: passage.anchor, jump: Date.now() })}>
+                    Open in reviewer
+                  </button>
+                )}
               </>
             ) : (
               <p style={{ margin: '4px 0' }}>This card isn&apos;t in the reviewer text, so there&apos;s nothing to show.</p>
@@ -535,13 +721,279 @@ export function RoundRunner({
             {fb.correct ? 'Actually wrong' : 'I was right'}
           </button>
         )}
-        {fb && !(fb.correct && fb.exact && !fb.overridden) && (
-          <button className="btn btn--default" onClick={() => nextTurn(roundRef.current)} data-testid="continue" autoFocus>
-            Continue
+        {fb && !(fb.correct && fb.exact && !fb.overridden && settings.autoAdvanceMs > 0) && (
+          <button className="btn btn--default btn--continue" onClick={() => nextTurn(roundRef.current)} data-testid="continue" autoFocus>
+            Continue ⏎
           </button>
         )}
       </div>
     </div>
+  );
+}
+
+/** Definition-style question: label + passage with numbered blanks. */
+function DefQuestionView({
+  q,
+  fb,
+  turn,
+  typed,
+  setTyped,
+  onSubmit,
+  finish,
+  revealOptions,
+  matchState,
+  setMatchState,
+  heartsOn,
+  rewards,
+  persistRewards,
+}: {
+  q: DefQuestion;
+  fb: Fb | null;
+  turn: Turn;
+  typed: string[];
+  setTyped: (v: string[]) => void;
+  onSubmit: () => void;
+  finish: (correct: boolean, given: string, extra?: { revealed?: boolean; exact?: boolean; expected?: string }) => void;
+  revealOptions: () => void;
+  matchState: { pickedTerm: number | null; done: number[]; wrong: boolean; heartTaken: boolean };
+  setMatchState: (s: { pickedTerm: number | null; done: number[]; wrong: boolean; heartTaken: boolean }) => void;
+  heartsOn: boolean;
+  rewards: Rewards | null;
+  persistRewards: (r: Rewards) => void;
+}): ReactElement {
+  const [flipped, setFlipped] = useState(false);
+  const [shake, setShake] = useState(-1);
+  const firstRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (q.type === 'dtype' && !fb) firstRef.current?.focus();
+  }, [q.type, fb]);
+  if (q.type === 'dmatch') {
+    const { pickedTerm, done } = matchState;
+    const pick = (pi: number) => {
+      if (fb || pickedTerm === null || done.includes(pi)) return;
+      if (pi === pickedTerm) {
+        const nd = [...done, pi];
+        setMatchState({ ...matchState, pickedTerm: null, done: nd });
+        if (nd.length === q.pairs.length) finish(!matchState.wrong, 'match');
+      } else {
+        setShake(pi);
+        setTimeout(() => setShake(-1), 320);
+        let heartTaken = matchState.heartTaken;
+        if (heartsOn && rewards && !heartTaken) {
+          persistRewards(loseHeart(rewards, 'match', Date.now()).rewards);
+          heartTaken = true;
+        }
+        setMatchState({ ...matchState, wrong: true, heartTaken, pickedTerm: null });
+      }
+    };
+    return (
+      <>
+        <p className="muted" style={{ margin: '0 0 6px' }}>
+          Match each missing word to its card.
+        </p>
+        <div className="matchgrid">
+          <div className="opts">
+            {q.pairs.map((p, i) => (
+              <button
+                key={i}
+                className={`opt${pickedTerm === i ? ' is-picked' : ''}${done.includes(i) ? ' is-done' : ''}`}
+                disabled={done.includes(i) || !!fb}
+                onClick={() => setMatchState({ ...matchState, pickedTerm: i })}
+                data-testid="match-term"
+                data-card={p.cardId}
+              >
+                {p.answer}
+              </button>
+            ))}
+          </div>
+          <div className="opts">
+            {q.order.map((pi) => (
+              <button
+                key={pi}
+                className={`opt${done.includes(pi) ? ' is-done' : ''}${shake === pi ? ' shake' : ''}`}
+                disabled={done.includes(pi) || !!fb}
+                onClick={() => pick(pi)}
+                title={q.pairs[pi].full}
+                data-testid="match-prompt"
+                data-card={q.pairs[pi].cardId}
+              >
+                <Passage text={q.pairs[pi].prompt} />
+              </button>
+            ))}
+          </div>
+        </div>
+      </>
+    );
+  }
+  const p = q.passage;
+  const showAnswers = !!fb || (q.type === 'dflip' && flipped);
+  const card = (
+    <div className="defcard" data-testid="def-passage">
+      {p.label !== null && (
+        <div className="defcard__label" data-testid="def-label">
+          {showAnswers ? <Passage text={p.label} fill={p.blanks} /> : <Passage text={p.label} />}
+        </div>
+      )}
+      <p className={`prompt${p.text.length > 200 ? ' prompt--long' : ''}`} data-testid="prompt">
+        {showAnswers ? <Passage text={p.text} fill={p.blanks} /> : <Passage text={p.text} />}
+      </p>
+    </div>
+  );
+  switch (q.type) {
+    case 'dmc': {
+      const opts = q.options.filter((o) => !turn.removed.includes(o));
+      return (
+        <>
+          {card}
+          {!turn.revealOptions && !fb ? (
+            <button className="btn" onClick={revealOptions} data-testid="show-options">
+              Show options
+            </button>
+          ) : (
+            <div className="opts" role="group" aria-label="Choices for the blank">
+              {opts.map((o, i) => {
+                const right = normalize(o) === normalize(q.answer);
+                const cls = fb ? (right ? ' is-right' : o === fb.answer ? ' is-wrong' : '') : '';
+                return (
+                  <button key={o} className={`opt${cls}`} disabled={!!fb} onClick={() => finish(right, o, { expected: q.answer })} data-testid="option">
+                    <span className="opt__key">{i + 1}</span>
+                    <span>{o}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      );
+    }
+    case 'dtf':
+      return (
+        <>
+          {card}
+          <p className="prompt" style={{ fontWeight: 700 }} data-testid="tf-shown">
+            Is &ldquo;{q.candidate}&rdquo; the missing word for [1]?
+          </p>
+          <div className="row">
+            {[true, false].map((v) => (
+              <button
+                key={String(v)}
+                className={`opt${fb ? (v === q.truth ? ' is-right' : fb.answer === String(v) ? ' is-wrong' : '') : ''}`}
+                style={{ flex: 1 }}
+                disabled={!!fb}
+                onClick={() => finish(v === q.truth, String(v), { expected: p.blanks[0].answer })}
+                data-testid={v ? 'tf-true' : 'tf-false'}
+              >
+                {v ? 'True' : 'False'}
+              </button>
+            ))}
+          </div>
+        </>
+      );
+    case 'dflip':
+      return (
+        <>
+          <button className="flip" onClick={() => setFlipped((f) => !f)} data-testid="flip" aria-label={flipped ? 'Card back' : 'Card front. Tap to flip.'}>
+            {card}
+          </button>
+          {!flipped && <p className="muted">Fill the blanks in your head, then tap the card to flip it.</p>}
+          {flipped && !fb && (
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="btn btn--default" onClick={() => finish(true, 'got it', { expected: p.blanks.map((b) => b.answer).join(' · ') })} data-testid="flip-got">
+                I got it
+              </button>
+              <button className="btn" onClick={() => finish(false, 'missed', { expected: p.blanks.map((b) => b.answer).join(' · ') })} data-testid="flip-missed">
+                I missed it
+              </button>
+            </div>
+          )}
+        </>
+      );
+    case 'dtype':
+      return (
+        <>
+          {card}
+          {turn.hintText && (
+            <p style={{ fontFamily: 'monospace', letterSpacing: 2 }} aria-label="Hint">
+              {turn.hintText}
+            </p>
+          )}
+          {!fb && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSubmit();
+              }}
+            >
+              {p.blanks.map((b, i) => (
+                <div key={b.n} className="row" style={{ flexWrap: 'nowrap' }}>
+                  <span className="blank-badge" aria-hidden>
+                    {b.n}
+                  </span>
+                  <input
+                    ref={i === 0 ? firstRef : undefined}
+                    className="field field--read grow"
+                    value={typed[i] ?? ''}
+                    onChange={(e) => setTyped(typed.map((t, k) => (k === i ? e.target.value : t)))}
+                    onKeyDown={(e) => {
+                      // Enter moves to the next blank, and checks on the last one
+                      if (e.key === 'Enter' && i < p.blanks.length - 1) {
+                        e.preventDefault();
+                        (e.currentTarget.closest('form')?.querySelectorAll('input')[i + 1] as HTMLInputElement | undefined)?.focus();
+                      }
+                    }}
+                    placeholder={p.blanks.length > 1 ? `Blank ${b.n}` : 'Type the missing word…'}
+                    aria-label={`Answer for blank ${b.n}`}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint={i < p.blanks.length - 1 ? 'next' : 'done'}
+                    data-testid="answer"
+                  />
+                </div>
+              ))}
+              <div className="row row--end">
+                <button className="btn btn--default" type="submit">
+                  Check
+                </button>
+              </div>
+            </form>
+          )}
+        </>
+      );
+  }
+}
+
+/** Passage text with "[n] ____" rendered as blank badges; `fill` puts the answers back in green. */
+function Passage({ text, fill }: { text: string; fill?: Blank[] }): ReactElement {
+  const parts = text.split(/(\[\d+\] ____|____)/);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const m = part.match(/^\[(\d+)\] ____$/);
+        if (m) {
+          const n = Number(m[1]);
+          const b = fill?.find((x) => x.n === n);
+          return b ? (
+            <mark key={i} className="hl">
+              {b.answer}
+            </mark>
+          ) : (
+            <span key={i} className="blank" aria-label={`blank ${n}`}>
+              <span className="blank-badge">{n}</span>
+            </span>
+          );
+        }
+        if (part === '____')
+          return (
+            <span key={i} className="blank" aria-label="blank">
+              {' '}
+            </span>
+          );
+        return <span key={i}>{part}</span>;
+      })}
+    </>
   );
 }
 
@@ -578,7 +1030,7 @@ function QuestionView({
   rewards: Rewards | null;
   persistRewards: (r: Rewards) => void;
 }): ReactElement {
-  const q = turn.q;
+  const q = turn.q as Question; // definition-style questions use DefQuestionView
   const [flipped, setFlipped] = useState(false);
   const [shake, setShake] = useState(-1);
   const blankify = (s: string) =>
@@ -813,7 +1265,23 @@ function QuestionView({
   }
 }
 
-function Feedback({ fb, q }: { fb: Fb; q: Question }): ReactElement {
+function Feedback({ fb, q }: { fb: Fb; q: Question | DefQuestion }): ReactElement {
+  const blanks = q.type === 'dtype' || q.type === 'dflip' || q.type === 'dmc' || q.type === 'dtf' ? q.passage.blanks : null;
+  const given = fb.answer.split(' · ');
+  const perBlank =
+    blanks && fb.perBlank ? (
+      <ul className="units" data-testid="blank-results">
+        {blanks.map((b, i) => (
+          <li key={b.n}>
+            <span className={fb.perBlank![i] ? 'ok' : 'no'}>{fb.perBlank![i] ? '✓' : '✗'}</span>
+            <span>
+              [{b.n}] <strong>{b.answer}</strong>
+              {!fb.perBlank![i] && given[i] ? <span className="muted"> (you wrote &ldquo;{given[i]}&rdquo;)</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    ) : null;
   if (fb.correct)
     return (
       <div className="fb fb--right" data-testid="feedback-right" role="status">
@@ -826,6 +1294,7 @@ function Feedback({ fb, q }: { fb: Fb; q: Question }): ReactElement {
           </p>
         )}
         {fb.units && <Units u={fb.units} />}
+        {perBlank}
       </div>
     );
   const typedQ = q.type === 'type' || q.type === 'fill';
@@ -843,11 +1312,11 @@ function Feedback({ fb, q }: { fb: Fb; q: Question }): ReactElement {
           <Diff answer={fb.answer} expected={fb.expected} />
         </>
       )}
-      {q.type !== 'match' && (
+      {perBlank ?? (q.type !== 'match' && q.type !== 'dmatch' && (
         <p style={{ margin: '2px 0' }}>
           Correct: <strong>{fb.expected}</strong>
         </p>
-      )}
+      ))}
       {fb.units && <Units u={fb.units} />}
       <p className="muted" style={{ margin: '4px 0 0' }}>
         {q.type === 'order' ? '' : 'This card will come back later in the round.'}

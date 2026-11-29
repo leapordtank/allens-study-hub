@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Icon } from '../../os/icons';
 import * as repo from '../../db/repo';
 import { useLive, reducedMotion } from '../shared/hooks';
+import { addXp, levelInfo } from '../../core/gamify';
 import type { PackRecord } from '../../types';
 import { forgottenCards } from '../../core/memorise';
 import { stripMarkup } from '../../core/markup';
@@ -41,6 +42,7 @@ export function RoundComplete({
   after,
   onAnother,
   onSpeed,
+  nextPreview,
 }: {
   pack: PackRecord;
   result: RoundResult;
@@ -48,7 +50,14 @@ export function RoundComplete({
   after: number;
   onAnother: () => void;
   onSpeed: () => void;
+  nextPreview?: () => Promise<number>;
 }): ReactElement {
+  const rewards = useLive(() => repo.getRewards(), []);
+  const [next, setNext] = useState<number | null>(null);
+  useEffect(() => {
+    nextPreview?.().then(setNext);
+  }, []);
+  const lv = rewards ? levelInfo(rewards.xpTotal) : null;
   const win = useWin();
   const [more, setMore] = useState(false);
   const cards = new Map(pack.data.cards.map((c) => [c.id, c]));
@@ -89,6 +98,19 @@ export function RoundComplete({
             <div className="muted">Accuracy</div>
           </div>
         </div>
+        {lv && (
+          <div style={{ marginTop: 12, fontFamily: 'var(--chrome-font)' }} data-testid="level-bar">
+            <div className="row">
+              <strong>Level {lv.level}</strong>
+              <span className="muted">
+                {lv.into} / {lv.need} XP to level {lv.level + 1}
+              </span>
+            </div>
+            <div className="progress" role="progressbar" aria-label="Level progress" aria-valuenow={lv.pct} aria-valuemin={0} aria-valuemax={100}>
+              <i style={{ width: lv.pct + '%' }} />
+            </div>
+          </div>
+        )}
         {result.capped.length > 0 && (
           <p>
             <strong>Type it once to master:</strong> {result.capped.length} card{result.capped.length === 1 ? '' : 's'} answered only by multiple choice will stay at
@@ -148,8 +170,13 @@ export function RoundComplete({
         )}
       </div>
       <div className="row row--end" style={{ paddingTop: 6 }}>
-        <button className="btn btn--default" onClick={onAnother} data-testid="another-round">
-          Another round
+        {next !== null && next > 0 && (
+          <span className="muted grow" data-testid="next-preview">
+            {next} card{next === 1 ? '' : 's'} ready · ~{Math.max(1, Math.round((next * 25) / 60))} min
+          </span>
+        )}
+        <button className="btn btn--default btn--continue" onClick={onAnother} data-testid="another-round" autoFocus>
+          Keep going
         </button>
         <button className="btn" onClick={onSpeed}>
           Speed run
@@ -197,7 +224,7 @@ export function SpeedRun({ pack, onDone }: { pack: PackRecord; onDone: () => voi
     void (async () => {
       let r = await repo.getRewards();
       const prev = r.speedRunBest[pack.id] ?? 0;
-      r = { ...r, xpTotal: r.xpTotal + score * 5, speedRunBest: { ...r.speedRunBest, [pack.id]: Math.max(prev, score) } };
+      r = addXp({ ...r, speedRunBest: { ...r.speedRunBest, [pack.id]: Math.max(prev, score) } }, score * 5, localDate());
       r = countQuestion(r, localDate(), qn);
       await repo.putRewards(r);
       setBest(Math.max(prev, score));

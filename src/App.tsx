@@ -3,7 +3,8 @@ import { Desktop } from './os/Desktop';
 import { WindowManager } from './os/WindowManager';
 import { BackupBalloon, Taskbar } from './os/Taskbar';
 import { MenuHost } from './os/ContextMenu';
-import { DialogHost, ToastHost } from './os/Dialog';
+import { DialogHost, ToastHost, msgBox, toast } from './os/Dialog';
+import { chime } from './os/sound';
 import { open, restoreSession } from './os/wm';
 import { initTimer, setAutoOpts } from './os/timerService';
 import { setSound } from './os/sound';
@@ -65,6 +66,42 @@ export function App(): ReactElement {
     setAutoOpts({ autoBreaks: s.autoBreaks, autoFocus: s.autoFocus });
     document.documentElement.style.setProperty('--read-size', `${s.readingSize}px`);
   }, [s.sound, s.volume, s.autoBreaks, s.autoFocus, s.readingSize]);
+
+  // quests done, achievements and level-ups (healthy gamification: progress, never punishment)
+  useEffect(
+    () =>
+      repo.onGameEvent(async (e) => {
+        for (const q of e.quests) {
+          chime('quest');
+          toast(`Quest done: ${q.label}  +${q.xp} XP, +${q.coins} coins`);
+        }
+        if (e.levelUp) {
+          chime('levelup');
+          await msgBox({ title: 'Level up!', icon: 'trophy', text: `You reached level ${e.levelUp}. Keep it up!` });
+        }
+        for (const a of e.achievements) {
+          chime('quest');
+          await msgBox({ title: 'Achievement unlocked', icon: 'trophy', text: `${a.label}
+${a.desc}` });
+        }
+      }),
+    [],
+  );
+
+  // focus mode on a phone: a swipe up from the bottom edge brings the hidden taskbar back
+  useEffect(() => {
+    let t: number | undefined;
+    const start = (e: TouchEvent) => {
+      if (document.documentElement.dataset.taskbar !== 'auto') return;
+      if (e.touches[0].clientY < window.innerHeight - 24) return;
+      const bar = document.querySelector('.taskbar');
+      bar?.classList.add('is-peek');
+      window.clearTimeout(t);
+      t = window.setTimeout(() => bar?.classList.remove('is-peek'), 4000);
+    };
+    window.addEventListener('touchstart', start, { passive: true });
+    return () => window.removeEventListener('touchstart', start);
+  }, []);
 
   // drag-and-drop files anywhere (desktop or Library) on a laptop
   useEffect(() => {

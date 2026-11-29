@@ -1,4 +1,5 @@
-import { createContext, useContext, useRef, type ReactElement, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useSettings } from '../apps/shared/hooks';
 import { close, focus, minimize, moveResize, setProps, setTitle, titleOf, toggleMax, getWm, type Win } from './wm';
 import { APPS } from './appMeta';
 import { Icon } from './icons';
@@ -23,6 +24,9 @@ export function useWin(): WinApi {
 export function Window({ win, active, phone, children }: { win: Win; active: boolean; phone: boolean; children: ReactNode }): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   const max = phone || win.maximized;
+  const settings = useSettings();
+  const focusMode = !!settings.focus?.[win.app];
+  const [peek, setPeek] = useState(false);
   const api: WinApi = {
     id: win.id,
     props: win.props,
@@ -87,7 +91,7 @@ export function Window({ win, active, phone, children }: { win: Win; active: boo
   return (
     <div
       ref={ref}
-      className={`win${active ? ' is-active' : ''}${max ? ' is-max' : ''}${win.minimized ? ' is-min' : ''}`}
+      className={`win${active ? ' is-active' : ''}${max ? ' is-max' : ''}${win.minimized ? ' is-min' : ''}${focusMode ? ' is-focus' : ''}${peek ? ' is-peek' : ''}`}
       style={{ left: win.x, top: win.y, width: win.w, height: win.h, zIndex: 100 + win.z }}
       role="dialog"
       aria-label={title}
@@ -114,6 +118,11 @@ export function Window({ win, active, phone, children }: { win: Win; active: boo
           <XGlyph />
         </button>
       </div>
+      {focusMode && win.app !== 'learn' && (
+        <button className="peek-handle" aria-label={peek ? 'Hide menus' : 'Show menus'} onClick={() => setPeek((x) => !x)} data-testid="peek">
+          {peek ? '▴' : '▾'}
+        </button>
+      )}
       <WinCtx.Provider value={api}>{children}</WinCtx.Provider>
       {!max && (
         <>
