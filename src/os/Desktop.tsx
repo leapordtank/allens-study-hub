@@ -104,13 +104,16 @@ export function Desktop(): ReactElement {
 
   const app = (id: AppId, label: string, icon: IconName, props: Record<string, unknown> = {}): DIcon => ({ id, label, icon, run: () => open(id, props) });
   const icons: DIcon[] = [
-    app('library', 'My Library', 'library'),
     app('today', 'Today', 'today'),
+    app('library', 'My Library', 'library'),
     app('learn', 'Learn', 'learn'),
+    { id: 'cover', label: 'Cover', icon: 'recite', run: () => open('library', { pick: 'recite' }) },
+    app('quickadd', 'Quick Add', 'studio'),
     app('timer', 'Timer', 'timer'),
-    app('import', 'Import', 'import'),
-    app('studio', 'Pack Studio', 'studio'),
-    app('bin', 'Recycle Bin', binFull ? 'binFull' : 'binEmpty'),
+    // the extras only show when Keep it simple is off
+    ...(s.simple
+      ? []
+      : [app('import', 'Import', 'import'), app('studio', 'Pack Studio', 'studio'), app('bin', 'Recycle Bin', binFull ? 'binFull' : 'binEmpty')]),
     ...(pinned ?? []).map((it) => ({ id: 'pin-' + it.id, label: it.name, icon: KIND_ICON[it.kind], run: () => openItem(it), pinnedItemId: it.id })),
   ];
   const perCol = Math.max(1, Math.floor((window.innerHeight - 40) / GRID_Y));

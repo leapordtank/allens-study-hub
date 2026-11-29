@@ -297,6 +297,14 @@ export async function addCard(packId: string, card: Card): Promise<void> {
   await putPackData(packId, { ...row.data, cards: [...row.data.cards, card] });
 }
 
+/** Put cards in the Recycle Bin (restorable) without touching the pack: Quick Add removes them from the pack itself. */
+export async function binCards(packId: string, cards: Card[]): Promise<void> {
+  const it = await db.items.get(packId);
+  const now = Date.now();
+  await db.items.bulkPut(cards.map((card) => ({ id: 'c-' + uuid(), kind: 'card' as const, name: card.term || card.prompt.slice(0, 40), parentId: null, deletedAt: now, deletedFrom: packId, created: now, updatedAt: now, payload: { packId, cards: [card] }, subject: it?.name })));
+  changed();
+}
+
 /** Delete a card to the Recycle Bin (restorable). */
 export async function deleteCard(packId: string, cardId: string): Promise<void> {
   const row = await db.packs.get(packId);

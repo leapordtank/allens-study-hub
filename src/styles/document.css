@@ -732,3 +732,106 @@ mark.find.is-current {
   flex: 1 1 14em;
   min-width: 0;
 }
+
+/* ---------- Quick Add ---------- */
+.quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.quick-sum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  font-family: var(--chrome-font);
+  font-size: var(--chrome-size);
+}
+.quick-undo {
+  padding: 2px 6px;
+  background: var(--cover-bg);
+  font-family: var(--chrome-font);
+  font-size: var(--chrome-size);
+}
+.quick-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14em, 24em);
+  gap: 6px;
+  padding: 0 4px 4px;
+}
+.quick-body.is-phone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.quick-list {
+  min-height: 0;
+}
+.quick-side {
+  overflow: auto;
+  padding: 6px;
+  background: var(--face);
+}
+.qrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0.3em 0.4em;
+  border-bottom: 1px solid var(--rule);
+}
+.qrow.is-sel {
+  background: var(--cover-bg);
+}
+.qrow__body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(6em, 28%) minmax(0, 1fr);
+  gap: 0.3em 0.8em;
+}
+.qrow__body > .qrow__text:only-child {
+  grid-column: 1 / -1;
+}
+.qrow--li .qrow__body,
+.qrow--p .qrow__body,
+.qrow--note .qrow__body,
+.qrow--h2 .qrow__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.qrow--lesson {
+  align-items: center;
+  padding-top: 0.8em;
+}
+.qrow--lesson > input {
+  flex: 1;
+  min-width: 0;
+}
+.qrow__term {
+  font-weight: 700;
+}
+.qrow__text {
+  min-width: 0;
+  cursor: text;
+  user-select: text;
+}
+.qrow__more {
+  flex: none;
+  min-width: 2.2em;
+}
+.quick-bubble {
+  position: fixed;
+  transform: translate(-50%, -110%);
+  z-index: 3000;
+  padding: 6px 10px;
+  background: var(--green-hl);
+  color: var(--green-hl-text);
+  border: 2px outset var(--face);
+  font-family: var(--chrome-font);
+  font-size: var(--chrome-size);
+  cursor: pointer;
+}
+.quick-phone-preview {
+  padding: 4px 6px;
+  font-family: var(--chrome-font);
+}

@@ -111,7 +111,7 @@ export function Library(): ReactElement {
           { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: one.id }) },
           { label: 'Cover', icon: 'recite', onClick: () => open('document', { id: one.id, cover: true }) },
           { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: one.id }) },
-          { label: 'Edit in Pack Studio', icon: 'studio', onClick: () => open('studio', { id: one.id }), testId: 'menu-studio' },
+          { label: 'Edit in Quick Add', icon: 'studio', onClick: () => open('quickadd', { id: one.id }), testId: 'menu-studio' },
         ] as MenuItem[])
       : []),
     { sep: true },

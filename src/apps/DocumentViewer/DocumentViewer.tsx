@@ -136,7 +136,7 @@ export function DocumentViewer(): ReactElement {
     { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: id }) },
     { label: 'Cover', icon: 'recite', onClick: () => setCover(true) },
     { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: id }) },
-    { label: 'Edit in Pack Studio', icon: 'studio', onClick: () => open('studio', { id }) },
+    { label: 'Edit in Quick Add', icon: 'studio', onClick: () => open('quickadd', { id }) },
   ];
   const lessonMenu = (): MenuItem[] =>
     pack.data.lessons.map((l) => ({
@@ -220,7 +220,7 @@ export function DocumentViewer(): ReactElement {
         <button className="btn btn--small" aria-pressed={cover} onClick={() => setCover((c) => !c)} data-testid="cover-mode">
           <Icon name="recite" /> Cover
         </button>
-        <button className="btn btn--small" onClick={() => open('studio', { id })} data-testid="doc-edit">
+        <button className="btn btn--small" onClick={() => open('quickadd', { id })} data-testid="doc-edit">
           <Icon name="studio" /> Edit
         </button>
         <button className="btn btn--small" aria-pressed={findOpen} onClick={() => setFindOpen((f) => !f)}>

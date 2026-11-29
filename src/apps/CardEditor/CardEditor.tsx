@@ -133,7 +133,7 @@ export function CardEditor(): ReactElement {
         >
           Study {checked.size ? `these ${checked.size}` : 'this'} now
         </button>
-        <button className="btn btn--small" onClick={() => open('studio', { id: packId })}>
+        <button className="btn btn--small" onClick={() => open('quickadd', { id: packId })}>
           Edit in Pack Studio
         </button>
         <button className="btn btn--small" disabled={!card} onClick={delCard}>

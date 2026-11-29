@@ -20,6 +20,7 @@ import { Shop } from '../apps/Shop/Shop';
 import { ImageViewer } from '../apps/DocumentViewer/ImageViewer';
 import { Properties } from '../apps/Library/Properties';
 import { PackStudio } from '../apps/PackStudio/PackStudio';
+import { QuickAdd } from '../apps/QuickAdd/QuickAdd';
 import { Trophies } from '../apps/Trophies/Trophies';
 
 const REGISTRY: Record<AppId, ComponentType> = {
@@ -41,6 +42,7 @@ const REGISTRY: Record<AppId, ComponentType> = {
   properties: Properties,
   breaktip: BreakTip,
   studio: PackStudio,
+  quickadd: QuickAdd,
   trophy: Trophies,
 };
 
