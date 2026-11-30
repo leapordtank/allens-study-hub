@@ -14,6 +14,7 @@ import { buildPassage, chooseBlanks } from '../../core/defcards';
 import { defTextOpts, segmentText } from '../../core/cover';
 import { stripMarkup } from '../../core/markup';
 import { normalize } from '../../core/normalize';
+import { fileToNotes } from '../../import/notesFile';
 import { htmlToRows, rowsToHtml, toggleMarkSelection } from '../../editor/writeDoc';
 import { describeReport, listCounts, newPackFromRows, packToRows, parseNotes, rid, rowsToPack, validateRows, type QRow, type RowKind } from '../../editor/quick';
 
@@ -290,7 +291,10 @@ export function QuickAdd(): ReactElement {
   const onKey = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName);
-    if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !typing && selectionPhrase()) {
+    if (e.ctrlKey && e.key === 'Enter') {
+      e.preventDefault();
+      void studyNow(); // Ctrl+Enter: save and study (like Anki's add shortcut)
+    } else if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !typing && selectionPhrase()) {
       e.preventDefault();
       hideSelection();
     } else if (e.ctrlKey && !typing && e.key.toLowerCase() === 'z') {
@@ -383,6 +387,31 @@ export function QuickAdd(): ReactElement {
             }}
             data-testid="quick-paste"
           />
+          <div className="row">
+            <label className="btn btn--small" style={{ cursor: 'pointer' }}>
+              Open slides or a Word file…
+              <input
+                type="file"
+                accept=".pptx,.docx,.txt,.md"
+                hidden
+                data-testid="quick-file"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const n = await fileToNotes(file);
+                    htmlRef.current = n.html ?? '';
+                    const shown = n.html ? new DOMParser().parseFromString(n.html, 'text/html').body.innerText : n.text ?? '';
+                    setText(shown || n.html || '');
+                    if (!title) setTitle(file.name.replace(/.[^.]+$/, ''));
+                  } catch {
+                    toast('Could not read that file.');
+                  }
+                }}
+              />
+            </label>
+            <span className="muted">PowerPoint, Word or a text file: its headings become lessons.</span>
+          </div>
           <p data-testid="quick-summary" style={{ margin: 0 }}>
                         {text.trim() ? `I found: ${describeReport(parsed.report, listCounts(parsed.rows))}.` : 'Nothing pasted yet.'}
           </p>

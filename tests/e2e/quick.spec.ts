@@ -85,3 +85,18 @@ test('Word-style page: type a definition, add a green word, Study now', async ({
   await expect(q.getByTestId('qrow-def')).toHaveCount(4);
   await expect(q.locator('mark.hl').first()).toHaveText('kabanalan');
 });
+
+test('Quick Add: open a PowerPoint file and get lessons and definitions', async ({ page }) => {
+  await boot(page);
+  await studyMenu(page, 'Quick Add');
+  const q = win(page, 'quickadd');
+  const JSZip = (await import('jszip')).default;
+  const z = new JSZip();
+  z.file('ppt/slides/slide1.xml', '<p:sld><a:p><a:r><a:t>Ang Katipunan</a:t></a:r></a:p><a:p><a:r><a:t>Katipunan - lihim na samahang itinatag noong 1892</a:t></a:r></a:p><a:p><a:r><a:t>Tanaga - maikling tula na may apat na taludtod</a:t></a:r></a:p></p:sld>');
+  const buffer = Buffer.from(await z.generateAsync({ type: 'uint8array' }));
+  await q.getByTestId('quick-file').setInputFiles({ name: 'klase.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer });
+  await expect(q.getByTestId('quick-summary')).toContainText('2 definitions');
+  await expect(q.getByTestId('quick-summary')).toContainText('1 lesson');
+  await q.getByTestId('quick-create').click();
+  await expect(q.getByTestId('write-editor').locator('p b').first()).toHaveText('Katipunan');
+});

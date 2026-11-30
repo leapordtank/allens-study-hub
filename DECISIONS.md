@@ -71,6 +71,16 @@ Judgment calls made while building, where the spec left room or something had to
 - **Not adopted:** AI-generated wrong options, Live games, leagues (no server, no AI, by design).
 - **Not verified:** exact Gizmo scheduling intervals and tap counts were not in the pages. Our own spacing rules are backed by the studies in RESEARCH.md.
 
+## Making reviewers inside the app (no AI needed)
+
+Sources read 2026-11-30: Gizmo Magic Import options (help.gizmo.ai/en/articles/15654559: pick pages, target card count, "Preserve exact wording"); Anki editing (docs.ankiweb.net/editing.html: Ctrl+Enter adds a note, select text then [...] makes a cloze); RemNote flashcards (help.remnote.com/en/articles/6025481: typed triggers like ">>", "::", ";;", and highlight-then-"{" for cloze; cloze is often faster); generation effect (en.wikipedia.org/wiki/Generation_effect: self-generated material is better remembered than read, but the gain is not guaranteed and the page gives no classroom effect size).
+
+- **Quick Add Page view** (default): one page you type or paste into, like Word. `Term – meaning`, `Term: meaning`, `Term:: meaning` (RemNote-style) or a bold term at the start make a definition; a paragraph with a green word becomes a definition-only card; Alt+H or the Green button toggles a green word. Cards stay in sync as you write.
+- **Open slides or a Word file:** a .pptx (slide title = lesson, other lines = bullets), .docx (headings, lists) or .txt/.md fills the paste box; the same paste rules then find the definitions. Slides and notes are where a student's material usually starts, so no AI step is needed.
+- **Ctrl+Enter** saves and starts studying (Anki uses Ctrl+Enter to add).
+- **Exact wording:** nothing is paraphrased (there is no AI); text stays as typed or pasted, like Gizmo's "Preserve exact wording".
+- **Not adopted:** AI card generation and target card counts (no server or AI by design). The generation-effect research supports making cards yourself, which is what the Page view makes quick; it does not promise a size of benefit, so none is claimed.
+
 ## Accessibility and colours
 
 - **Inactive title bar** starts at `#6E6E6E` instead of `#808080`, so its white text reaches 4.5:1.

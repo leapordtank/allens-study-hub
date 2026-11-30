@@ -54,6 +54,7 @@ const LESSON_RE = /^(aralin|yunit|modyul|kabanata|unit|lesson|chapter|quarter|ma
 const BULLET_RE = /^(\s*)([•·▪◦●○*]|-(?=\s)|–(?=\s)|\d{1,2}[.)](?=\s)|[a-z][.)](?=\s))\s+(.+)$/i;
 const SEPS: [string, RegExp][] = [
   ['\t', /\t+/],
+  [':: ', /\s*::\s*/], // RemNote-style: Term:: meaning
   [' — ', /\s+—\s+/],
   [' – ', /\s+–\s+/],
   [' - ', /\s+-\s+/],

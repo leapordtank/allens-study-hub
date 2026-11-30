@@ -117,3 +117,23 @@ describe('rows ↔ pack', () => {
     expect(validateRows([{ id: 'x', kind: 'def', term: '', text: 'isang depinisyon ito', newBlock: true }], 'termdef').map((p) => p.message).join()).toContain('Add a term');
   });
 });
+
+describe('typed trigger and slide import', () => {
+  it('"Term:: meaning" is a definition', () => {
+    expect(splitDef('Katipunan:: lihim na samahang itinatag noong 1892')).toEqual({ term: 'Katipunan', def: 'lihim na samahang itinatag noong 1892' });
+  });
+  it('a PowerPoint: slide titles become lessons, text lines become bullets, definitions are found', async () => {
+    const JSZip = (await import('jszip')).default;
+    const { pptxToHtml } = await import('../../src/import/notesFile');
+    const slide = (title: string, lines: string[]) =>
+      `<p:sld><a:p><a:r><a:t>${title}</a:t></a:r></a:p>${lines.map((l) => `<a:p><a:r><a:t>${l}</a:t></a:r></a:p>`).join('')}</p:sld>`;
+    const z = new JSZip();
+    z.file('ppt/slides/slide1.xml', slide('Ang Katipunan', ['Katipunan - lihim na samahang itinatag noong 1892', 'Bonifacio - supremo ng Katipunan at isa sa mga pinuno']));
+    z.file('ppt/slides/slide2.xml', slide('Ang Himagsikan', ['Tejeros: pulong kung saan nahalal si Aguinaldo']));
+    const html = await pptxToHtml(await z.generateAsync({ type: 'arraybuffer' }));
+    const { rows, report } = parseNotes({ html });
+    expect(report.lessons).toBe(2);
+    expect(report.defs).toBe(3);
+    expect(rows.filter((r) => r.kind === 'lesson').map((r) => r.text)).toEqual(['Ang Katipunan', 'Ang Himagsikan']);
+  });
+});
