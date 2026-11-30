@@ -6,13 +6,13 @@ import type { Card, CardEdit, CardState } from '../../types';
 import { stripMarkup } from '../../core/markup';
 import { normalize } from '../../core/normalize';
 import { cardId } from '../../core/ids';
-import { highlightSegments } from '../../core/highlights';
+import { highlightSegments, removeInside, toggleHighlight } from '../../core/highlights';
 import { cardHighlights } from '../shared/cardHighlights';
 import { confirmBox, customBox, toast } from '../../os/Dialog';
 import { Select } from '../shared/Bits';
 import { localDate, prettyDate } from '../../core/dates';
 import { open } from '../../os/wm';
-import { menuFromElement } from '../../os/ContextMenu';
+import { menuFromElement, openMenu } from '../../os/ContextMenu';
 import { mastery } from '../../core/scheduler';
 import { defaultHighlights } from '../../core/highlights';
 import { buildPassage, chooseBlanks } from '../../core/defcards';
@@ -48,12 +48,20 @@ function StylePreview({ card, hl }: { card: Card; hl: string[] }): ReactElement 
 /** One card in the feed: select words to make them green (no row to pick first), ⋮ for the rest. */
 function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: string; card: Card; hl: string[]; starred: boolean; selected: boolean; onSelect: () => void }): ReactElement {
   const [editing, setEditing] = useState(false);
+  // a tap shows its result at once; the saved list replaces it a moment later
+  const [local, setLocal] = useState<string[] | null>(null);
+  const savedKey = hl.join('\u0001');
+  useEffect(() => setLocal(null), [savedKey]);
+  const shown = local ?? hl;
   const [term, setTerm] = useState(card.term);
   const [prompt, setPrompt] = useState(card.prompt);
   const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   const toggle = (raw: string) => {
     const phrase = clean(raw.replace(/\s+/g, ' ').trim());
-    if (phrase && phrase.split(' ').length <= 4) void repo.toggleGreen(packId, card.id, phrase, hl);
+    if (phrase && phrase.split(' ').length <= 4) {
+      setLocal(toggleHighlight(shown, phrase));
+      void repo.toggleGreen(packId, card.id, phrase, hl);
+    }
   };
   const fromSelection = () => {
     const sel = window.getSelection();
@@ -63,14 +71,36 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
     toggle(t);
   };
   const show = (text: string) =>
-    highlightSegments(stripMarkup(text), hl).map((x, i) =>
+    highlightSegments(stripMarkup(text), shown).map((x, i) =>
       x.hl ? (
-        <mark key={i} className="hl" role="button" title="Tap to remove" onClick={() => !window.getSelection()?.toString().trim() && void repo.unGreen(packId, card.id, x.text, hl)}>
+        <mark
+          key={i}
+          className="hl"
+          role="button"
+          title="Tap to remove (or right-click)"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            openMenu(
+              e.clientX,
+              e.clientY,
+              [
+                { label: 'Remove this green word', onClick: () => (setLocal(removeInside(shown, x.text)), void repo.unGreen(packId, card.id, x.text, hl)) },
+                { label: 'Remove all green words on this card', onClick: () => (setLocal([]), void repo.editCard(packId, card.id, { highlights: [] })) },
+              ],
+              'Green word',
+            );
+          }}
+          onClick={() => {
+            if (window.getSelection()?.toString().trim()) return;
+            setLocal(removeInside(shown, x.text));
+            void repo.unGreen(packId, card.id, x.text, hl);
+          }}
+        >
           {x.text}
         </mark>
       ) : (
         <span key={i}>
-          {x.text.split(/(s+)/).map((w, k) => (
+          {x.text.split(/(\s+)/).map((w, k) => (
             <span key={k} className="feedword" onClick={() => w.trim() && !window.getSelection()?.toString().trim() && toggle(w)}>
               {w}
             </span>

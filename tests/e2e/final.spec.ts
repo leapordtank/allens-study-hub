@@ -481,3 +481,65 @@ test('QA: Cover with no green words tells the student what to do', async ({ page
   await doc.getByTestId('cover-level').selectOption('3');
   await expect(doc.getByTestId('cover-hint')).toHaveCount(0);
 });
+
+test('QA: the Editor is one window you come back to; New reviewer opens another; page zoom; marks appear while typing', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await studyMenu(page, 'Editor');
+  await expect(page.locator('.win[data-app="quickadd"]')).toHaveCount(1);
+  await studyMenu(page, 'Editor'); // again: the same window, not a second one
+  await expect(page.locator('.win[data-app="quickadd"]')).toHaveCount(1);
+  const e = win(page, 'quickadd');
+  await e.getByTestId('quick-blank').click();
+  await expect(e.getByTestId('write-editor')).toBeFocused();
+  await page.keyboard.type('Photosynthesis – light-driven production of chemical energy in plants and certain bacteria');
+  // the picked green words show on the page by themselves, and the text is all still there (nothing was redrawn under the caret)
+  await expect(e.locator('.write-page mark.hl').first()).toBeVisible({ timeout: 8000 });
+  await expect(e.getByTestId('write-editor')).toContainText('certain bacteria');
+  // Word-style page zoom
+  await expect(e.getByTestId('page-zoom')).toHaveText('100%');
+  await e.getByLabel('Bigger page').click();
+  await expect(e.getByTestId('page-zoom')).toHaveText('110%');
+  // New reviewer (another window) is in the ⋯ menu
+  await e.getByTestId('quick-more').click();
+  await page.getByRole('menuitem', { name: 'New reviewer (another window)' }).click();
+  await expect(page.locator('.win[data-app="quickadd"]')).toHaveCount(2);
+});
+
+test('Right-click a green word: Remove this green word (Cards tab and Page tab)', async ({ page }) => {
+  test.skip(isPhone(page), 'right-click is a laptop gesture');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
+  await win(page, 'document').getByTestId('doc-edit').click();
+  const e = win(page, 'quickadd');
+  // Cards tab
+  await e.getByTestId('view-cards').click();
+  const card = e.locator('.feedcard').first();
+  await expect(card.locator('mark.hl').first()).toBeVisible();
+  const before = await card.locator('mark.hl').count();
+  await card.locator('mark.hl').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove this green word' }).click();
+  await expect.poll(() => card.locator('mark.hl').count()).toBeLessThan(before);
+  await card.locator('mark.hl').first().click({ button: 'right' }).catch(() => undefined);
+  await page.getByRole('menuitem', { name: 'Remove all green words on this card' }).click({ timeout: 3000 }).catch(() => undefined);
+  await expect.poll(() => card.locator('mark.hl').count(), { timeout: 8000 }).toBe(0);
+  // Page tab: pick a word green with the toolbar, then right-click it away
+  await e.getByTestId('view-page').click();
+  const line = e.locator('.write-page p').first();
+  await line.evaluate((el) => {
+    const n = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
+    const r = document.createRange();
+    r.setStart(n, 0);
+    r.setEnd(n, Math.min(6, (n.textContent ?? '').length));
+    const s = window.getSelection()!;
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+  await e.getByTestId('write-green').click();
+  await expect(e.locator('.write-page mark.hl').first()).toBeVisible();
+  await e.locator('.write-page mark.hl').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove this green word' }).click();
+  await expect(e.locator('.write-page mark.hl')).toHaveCount(0);
+});

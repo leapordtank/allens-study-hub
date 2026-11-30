@@ -56,3 +56,15 @@ describe('Page: removing a green mark removes the green word', () => {
     expect(back.find((r) => r.kind === 'def')!.highlights).toBeUndefined();
   });
 });
+
+describe('green marks appear in place', () => {
+  it('markWordsInPlace wraps whole words only, skips the bold term, and keeps the text', async () => {
+    const { markWordsInPlace } = await import('../../src/editor/writeDoc');
+    const root = document.createElement('div');
+    root.innerHTML = '<p data-id="r1"><b>Katipunan</b> – lihim na samahang itinatag noong 1892 sa Katipunan</p>';
+    markWordsInPlace(root, 'r1', ['samahang', '1892', 'Katipunan', 'tag']);
+    const marks = Array.from(root.querySelectorAll('mark')).map((m) => m.textContent);
+    expect(marks).toEqual(['samahang', '1892', 'Katipunan']); // the 2nd Katipunan (outside the bold term); "tag" is inside another word, so not marked
+    expect(root.textContent).toBe('Katipunan – lihim na samahang itinatag noong 1892 sa Katipunan');
+  });
+});

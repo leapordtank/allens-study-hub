@@ -69,21 +69,26 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
     return byId.get(id);
   };
   const rows: QRow[] = [];
+  // every line on the page carries its row id (new lines get one), so later changes can find their line
+  const push = (el: Element, r: QRow) => {
+    el.setAttribute('data-id', r.id);
+    rows.push(r);
+  };
   const text = (el: Element) => htmlToMarkup(el).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
   for (const el of Array.from(root.children)) {
     const tag = el.tagName;
     const old = take(el);
     if (tag === 'H1' || tag === 'H2') {
       const t = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
-      if (t) rows.push({ ...(old?.kind === 'lesson' ? old : { id: rid(), kind: 'lesson', term: '' }), kind: 'lesson', text: t, newBlock: true } as QRow);
+      if (t) push(el, { ...(old?.kind === 'lesson' ? old : { id: rid(), kind: 'lesson', term: '' }), kind: 'lesson', text: t, newBlock: true } as QRow);
     } else if (/^H[3-6]$/.test(tag)) {
       const t = text(el);
-      if (t) rows.push({ id: old?.id ?? rid(), kind: 'h2', term: '', text: t, newBlock: true });
+      if (t) push(el, { id: old?.id ?? rid(), kind: 'h2', term: '', text: t, newBlock: true });
     } else if (tag === 'UL' || tag === 'OL') {
       Array.from(el.children).forEach((li, i) => {
         const lo = take(li);
         const t = text(li);
-        if (t) rows.push({ id: lo?.id ?? rid(), kind: 'li', term: '', text: t, level: lo?.level ?? 0, newBlock: i === 0, ...(i === 0 && lo?.listCount ? { listCount: true } : {}) });
+        if (t) push(li, { id: lo?.id ?? rid(), kind: 'li', term: '', text: t, level: lo?.level ?? 0, newBlock: i === 0, ...(i === 0 && lo?.listCount ? { listCount: true } : {}) });
       });
     } else if (el.getAttribute('contenteditable') === 'false' && old?.kind === 'keep') {
       rows.push(old);
@@ -109,13 +114,13 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
       const sd = !term && !marks.length && (!old || old.kind === 'def' || ((old.kind === 'p' || old.kind === 'note') && stripMarkup(old.text) !== stripMarkup(body))) ? splitDef(body) : null;
       if (sd) {
         term = sd.term;
-        rows.push({ ...(old?.kind === 'def' ? old : { id: old?.id ?? rid(), kind: 'def', fresh: true }), kind: 'def', term: sd.term, text: sd.def, newBlock: true } as QRow);
+        push(el, { ...(old?.kind === 'def' ? old : { id: old?.id ?? rid(), kind: 'def', fresh: true }), kind: 'def', term: sd.term, text: sd.def, newBlock: true } as QRow);
         continue;
       }
       const isDef = !!term || marks.length > 0 || old?.kind === 'def';
       if (isDef) {
         const keepHl = marks; // green words are exactly the marked words on the page: remove the mark and the green word is gone
-        rows.push({
+        push(el, {
           ...(old?.kind === 'def' ? old : { id: old?.id ?? rid(), kind: 'def', fresh: true }),
           kind: 'def',
           term,
@@ -124,11 +129,36 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
           newBlock: true,
           ...(old?.kind === 'def' ? {} : { fresh: true }),
         } as QRow);
-      } else rows.push({ id: old?.id ?? rid(), kind: old?.kind === 'note' ? 'note' : 'p', term: '', text: body, newBlock: true });
+      } else push(el, { id: old?.id ?? rid(), kind: old?.kind === 'note' ? 'note' : 'p', term: '', text: body, newBlock: true });
     }
   }
   if (!rows.length || rows[0].kind !== 'lesson') rows.unshift({ id: rid(), kind: 'lesson', term: '', text: 'Lesson 1', newBlock: true });
   return rows;
+}
+
+/** Put <mark> around these words inside one line of the page, in place: nothing is redrawn, so the caret stays. */
+export function markWordsInPlace(root: HTMLElement, rowId: string, words: string[]): void {
+  const line = Array.from(root.children).find((el) => el.getAttribute('data-id') === rowId);
+  if (!line) return;
+  const isWord = (ch: string | undefined) => !!ch && /[\p{L}\p{N}]/u.test(ch);
+  for (const w of words) {
+    const target = w.toLowerCase();
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    let n: Node | null;
+    while ((n = walker.nextNode())) {
+      if ((n.parentElement as HTMLElement).closest('mark, b, strong')) continue; // not inside a green word or the term
+      const text = n.textContent ?? '';
+      const at = text.toLowerCase().indexOf(target);
+      if (at < 0 || isWord(text[at - 1]) || isWord(text[at + target.length])) continue;
+      const r = document.createRange();
+      r.setStart(n, at);
+      r.setEnd(n, at + target.length);
+      const m = document.createElement('mark');
+      m.className = 'hl';
+      r.surroundContents(m);
+      break;
+    }
+  }
 }
 
 /** Wrap the selection in <mark> (green word), or unwrap it when it is already green. */

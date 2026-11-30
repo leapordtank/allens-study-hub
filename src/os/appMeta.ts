@@ -51,7 +51,7 @@ export const APPS: Record<AppId, AppMeta> = {
   image: { title: 'Image Viewer', icon: 'image', w: 640, h: 520 },
   properties: { title: 'Properties', icon: 'control', w: 440, h: 480, key: (p) => `props:${p.id}` },
   breaktip: { title: 'Break', icon: 'timer', w: 340, h: 260, key: () => 'breaktip' },
-  quickadd: { title: 'Editor', icon: 'studio', w: 980, h: 680, key: (p) => `quick:${p.id ?? 'new'}` },
+  quickadd: { title: 'Editor', icon: 'studio', w: 980, h: 680, key: (p) => `quick:${p.id ?? `new${p.fresh ?? ''}`}` },
   studio: { title: 'Pack Studio', icon: 'studio', w: 980, h: 680, key: (p) => `studio:${p.id ?? ''}` },
   trophy: { title: 'Trophies', icon: 'trophy', w: 520, h: 520, key: () => 'trophy' },
 };

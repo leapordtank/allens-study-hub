@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { closeAll, open, taskClick, titleOf, useWm } from './wm';
+import { closeAll, open, openEditor, taskClick, titleOf, useWm } from './wm';
 import { APPS } from './appMeta';
 import { Icon } from './icons';
 import { openMenu, type MenuItem } from './ContextMenu';
@@ -22,7 +22,7 @@ export function studyMenuItems(simple = false): MenuItem[] {
     { label: 'Search', icon: 'search', onClick: () => open('search') },
     ...(simple ? [] : [{ label: 'Shop', icon: 'shop' as const, onClick: () => open('shop') }, { label: 'Trophies', icon: 'trophy' as const, onClick: () => open('trophy') }]),
     { sep: true },
-    { label: 'Editor', icon: 'studio', onClick: () => open('quickadd'), testId: 'menu-newpack' },
+    { label: 'Editor', icon: 'studio', onClick: () => openEditor(), testId: 'menu-newpack' },
     { sep: true },
     { label: 'Import files…', icon: 'import', onClick: () => open('import') },
     { label: 'Recycle Bin', icon: 'binEmpty', onClick: () => open('bin') },

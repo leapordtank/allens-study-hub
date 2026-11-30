@@ -4,7 +4,7 @@ import { open } from '../../os/wm';
 import * as repo from '../../db/repo';
 import { useLive, useSettings } from '../shared/hooks';
 import { Reviewer, type DefMark } from '../shared/Reviewer';
-import { menuFromElement, type MenuItem } from '../../os/ContextMenu';
+import { menuFromElement, openMenu, type MenuItem } from '../../os/ContextMenu';
 import { downloadBlob } from '../../db/backup';
 import { blockText } from '../../core/blocks';
 import { normalize } from '../../core/normalize';
@@ -367,6 +367,23 @@ export function DocumentViewer(): ReactElement {
         ref={scroller}
         tabIndex={-1}
         style={{ outline: 'none' }}
+        onContextMenu={(e) => {
+          const m = (e.target as HTMLElement).closest('mark.hl');
+          const el = m && defOf(m);
+          if (!m || !el || cover) return;
+          e.preventDefault();
+          const card = pack?.data.cards.find((c) => c.id === el.dataset.defCard);
+          if (!card) return;
+          openMenu(
+            e.clientX,
+            e.clientY,
+            [
+              { label: 'Remove this green word', onClick: () => void unGreenMark(el, m.textContent ?? '') },
+              { label: 'Remove all green words in this definition', onClick: () => void repo.editCard(id, card.id, { highlights: [] }) },
+            ],
+            'Green word',
+          );
+        }}
         onMouseUp={onSelectUp}
         onTouchEnd={() => window.setTimeout(onSelectUp, 300)}
         onClick={(e) => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { open, closeAll } from './wm';
+import { open, openEditor, closeAll } from './wm';
 import { Icon, KIND_ICON, type IconName } from './icons';
 import { openMenu, useLongPress } from './ContextMenu';
 import * as repo from '../db/repo';
@@ -108,7 +108,7 @@ export function Desktop(): ReactElement {
     app('library', 'My Library', 'library'),
     app('learn', 'Learn', 'learn'),
     { id: 'cover', label: 'Cover', icon: 'recite', run: () => open('library', { pick: 'recite' }) },
-    app('quickadd', 'Editor', 'studio'),
+    { id: 'quickadd', label: 'Editor', icon: 'studio', run: () => openEditor() },
     app('timer', 'Timer', 'timer'),
     // the extras only show when Keep it simple is off
     ...(s.simple

@@ -5,7 +5,7 @@ import { useWin } from '../../os/Window';
 import { open } from '../../os/wm';
 import * as repo from '../../db/repo';
 import { usePhone, useSettings } from '../shared/hooks';
-import { menuFromElement, type MenuItem } from '../../os/ContextMenu';
+import { menuFromElement, openMenu, type MenuItem } from '../../os/ContextMenu';
 import { toast } from '../../os/Dialog';
 import { Icon } from '../../os/icons';
 import type { ReviewPack, StudyStyle } from '../../types';
@@ -18,7 +18,7 @@ import { fileToNotes } from '../../import/notesFile';
 import { PackStudio } from '../PackStudio/PackStudio';
 import { CardEditor } from '../CardEditor/CardEditor';
 import { exportPack } from '../shared/exportPack';
-import { htmlToRows, rowsToHtml, toggleMarkSelection } from '../../editor/writeDoc';
+import { htmlToRows, markWordsInPlace, rowsToHtml, toggleMarkSelection } from '../../editor/writeDoc';
 import { describeReport, listCounts, newPackFromRows, packToRows, parseNotes, rid, rowsToPack, validateRows, type QRow, type RowKind } from '../../editor/quick';
 
 interface Snap {
@@ -120,7 +120,8 @@ export function QuickAdd(): ReactElement {
       const stored = packToRows(base.current);
       setRows(stored);
       latest.current = { ...latest.current, rows: stored };
-      setPageVer((v) => v + 1);
+      // redraw only when there is something new to show (saved green words); a blank page stays untouched, so typing is never lost
+      if (stored.some((r) => r.kind === 'def')) setPageVer((v) => v + 1);
       created.current = out.id;
       setPackId(out.id);
       win.setProps({ id: out.id });
@@ -140,7 +141,9 @@ export function QuickAdd(): ReactElement {
     base.current = pack;
     // rows that just got a card remember it
     setRows((cur) => cur.map((r) => (links.has(r.id) && r.cardId !== links.get(r.id) ? { ...r, cardId: links.get(r.id), fresh: false, ...(newHl.has(r.id) ? { highlights: newHl.get(r.id), origHl: JSON.stringify(newHl.get(r.id)) } : {}) } : r)));
-    if (newHl.size) setPageVer((v) => v + 1);
+    // picked green words show on the page at once, in place (no redraw while he types)
+    if (newHl.size && pageRef.current) for (const [rid2, words] of newHl) markWordsInPlace(pageRef.current, rid2, words);
+    else if (newHl.size) setPageVer((v) => v + 1);
     setStatus('Saved ✓');
     return pid;
   }, []);
@@ -226,6 +229,7 @@ export function QuickAdd(): ReactElement {
   const fromPage = useRef(false);
   const pageRef = useRef<HTMLDivElement>(null);
   const pageT = useRef<number>();
+  const [pageZoom, setPageZoom] = useState(100);
   const focusLast = useRef(false); // a blank page starts with the caret in its empty paragraph (not in the lesson title)
   const flushPage = useRef<() => void>(() => undefined); // applies a pending page edit at once (before switching view, saving, studying)
   const onSelect = () => {
@@ -373,7 +377,7 @@ export function QuickAdd(): ReactElement {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = pageRef.current;
-    if (!focusLast.current || !el || view !== 'page' || !packId) return; // wait until the pack exists (the page is redrawn once when it is created)
+    if (!focusLast.current || !el || view !== 'page') return;
     const last = el.lastElementChild;
     if (!last) return;
     focusLast.current = false;
@@ -571,7 +575,20 @@ export function QuickAdd(): ReactElement {
                   <div className="qrow__text" data-row={r.id} onDoubleClick={() => setEditing(r.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(r.id)}>
                     {highlightSegments(stripMarkup(r.text), r.highlights ?? []).map((s, i) =>
                       s.hl ? (
-                        <mark key={i} className="hl" role="button" tabIndex={0} title="Tap to remove this green word" aria-label={`Green word ${s.text}. Tap to remove`} onClick={(e) => (e.stopPropagation(), patch(r.id, { highlights: removeInside(r.highlights ?? [], s.text) }))} onKeyDown={(e) => e.key === 'Enter' && patch(r.id, { highlights: removeInside(r.highlights ?? [], s.text) })}>
+                        <mark key={i} className="hl" role="button" tabIndex={0} title="Tap to remove this green word" aria-label={`Green word ${s.text}. Tap to remove`} onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openMenu(
+                            e.clientX,
+                            e.clientY,
+                            [
+                              { label: 'Remove this green word', onClick: () => patch(r.id, { highlights: removeInside(r.highlights ?? [], s.text) }) },
+                              { label: 'Remove all green words in this line', onClick: () => patch(r.id, { highlights: [] }) },
+                            ],
+                            'Green word',
+                          );
+                        }}
+                        onClick={(e) => (e.stopPropagation(), patch(r.id, { highlights: removeInside(r.highlights ?? [], s.text) }))} onKeyDown={(e) => e.key === 'Enter' && patch(r.id, { highlights: removeInside(r.highlights ?? [], s.text) })}>
                           {s.text}
                         </mark>
                       ) : (
@@ -601,6 +618,9 @@ export function QuickAdd(): ReactElement {
         {tb('B', 'Bold (select a term)', () => fmt('bold'))}
         {tb('I', 'Italic', () => fmt('italic'))}
         {tb('U', 'Underline', () => fmt('underline'))}
+        {tb('A−', 'Smaller page', () => setPageZoom((z) => Math.max(70, z - 10)))}
+        <span style={{ minWidth: 38, textAlign: 'center' }} data-testid="page-zoom">{pageZoom}%</span>
+        {tb('A+', 'Bigger page', () => setPageZoom((z) => Math.min(200, z + 10)))}
         {tb('Lesson', 'Lesson title', () => fmt('formatBlock', 'h2'))}
         {tb('Heading', 'Heading', () => fmt('formatBlock', 'h3'))}
         {tb('• List', 'Bullet list', () => fmt('insertUnorderedList'))}
@@ -611,6 +631,7 @@ export function QuickAdd(): ReactElement {
           key={pageVer}
           ref={pageRef}
           className="write-page"
+          style={{ fontSize: `calc(var(--read-size) * ${pageZoom / 100})` }}
           contentEditable
           suppressContentEditableWarning
           role="textbox"
@@ -619,6 +640,27 @@ export function QuickAdd(): ReactElement {
           spellCheck={false}
           data-testid="write-editor"
           onInput={onPageInput}
+          onContextMenu={(e) => {
+            const m = (e.target as HTMLElement).closest('mark');
+            if (!m) return;
+            e.preventDefault();
+            const line = m.closest('p');
+            openMenu(
+              e.clientX,
+              e.clientY,
+              [
+                { label: 'Remove this green word', onClick: () => (m.replaceWith(document.createTextNode(m.textContent ?? '')), onPageInput()) },
+                {
+                  label: 'Remove all green words in this line',
+                  onClick: () => {
+                    line?.querySelectorAll('mark').forEach((x) => x.replaceWith(document.createTextNode(x.textContent ?? '')));
+                    onPageInput();
+                  },
+                },
+              ],
+              'Green word',
+            );
+          }}
           onKeyDown={(e) => {
             if (e.altKey && e.key.toLowerCase() === 'h') {
               e.preventDefault();
@@ -674,6 +716,7 @@ export function QuickAdd(): ReactElement {
         { label: 'Undo', keys: 'Ctrl+Z', onClick: undo },
         { label: 'Redo', keys: 'Ctrl+Y', onClick: redo },
         { label: 'Paste more notes…', onClick: () => setPasteMore(true) },
+        { label: 'New reviewer (another window)', onClick: () => open('quickadd', { fresh: Date.now() }) },
         { sep: true },
         { label: 'Open in Document window', onClick: async () => (await save(), packId && open('document', { id: packId })) },
         { label: 'Tables, pictures, layout (Advanced)…', onClick: () => void switchView('advanced') },

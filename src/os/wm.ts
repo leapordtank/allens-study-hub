@@ -49,6 +49,14 @@ export const isPhone = (): boolean => typeof window !== 'undefined' && window.in
 
 const topZ = () => state.wins.reduce((m, w) => Math.max(m, w.z), 0);
 
+/** The Editor: bring the one that is open to the front instead of piling up windows; none open = a new one. */
+export function openEditor(props: Record<string, unknown> = {}): string {
+  const ed = state.wins.filter((w) => w.app === 'quickadd').sort((a, b) => b.z - a.z)[0];
+  if (!ed || props.id) return open('quickadd', props);
+  set({ wins: state.wins.map((w) => (w.id === ed.id ? { ...w, minimized: false, z: topZ() + 1 } : w)), active: ed.id });
+  return ed.id;
+}
+
 export function open(app: AppId, props: Record<string, unknown> = {}): string {
   const meta = APPS[app];
   const key = meta.key?.(props);

@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '4.4.0',
+    date: '2026-11-30',
+    notes: [
+      "Right-click a green word: Remove this green word, or all green words in that line or card (Cards tab, Document view, Editor Page and List).",
+      "Editor: reuses one window (New reviewer is in the ... menu), Word-style page zoom, green marks appear while you type, Cards tab shows taps instantly, typing right after Start with a blank page is never lost",
+    ],
+  },
+  {
     version: '4.3.0',
     date: '2026-11-30',
     notes: [
