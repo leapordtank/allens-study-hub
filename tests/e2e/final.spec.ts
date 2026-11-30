@@ -427,3 +427,13 @@ test('Cover: Type to reveal is off by default; when on, typing the word reveals 
   await doc.getByTestId('reveal-all').click();
   await expect(doc.locator('input.chip-input')).toHaveCount(0);
 });
+
+test('Changelog: in the Study menu, shows the current version and the release notes', async ({ page }) => {
+  await boot(page);
+  await page.locator('.startbtn').click();
+  await page.getByTestId('menu-changelog').click();
+  const w = win(page, 'changelog');
+  await expect(w.getByTestId('changelog-current')).toHaveText(/^v\d+\.\d+\.\d+$/);
+  await expect(w).toContainText('v4.0.0');
+  await expect(page.locator('.startbtn')).toContainText((await w.getByTestId('changelog-current').innerText()));
+});

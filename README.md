@@ -131,6 +131,7 @@ The newer progress always wins, so nothing gets lost. Import the pack itself on 
 ### For whoever maintains this
 
 - `npm install`, then `npm run dev`.
+- Shipping a change: `npm run bump -- "what changed; another thing"` raises the version by 0.1 and adds it to the Changelog (Study menu), then commit and push.
 - `npm run typecheck`, `npm test` (unit), `npm run e2e` (Playwright; builds first), `npm run build`.
 - Without GitHub hosting: `npm run build && npm run preview` serves it on the laptop at http://localhost:4173. A phone needs the hosted (HTTPS) version, because offline mode (service workers) only works over HTTPS.
 - Pushing to `main` deploys to GitHub Pages (`.github/workflows/deploy.yml`).

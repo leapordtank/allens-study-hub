@@ -20,6 +20,7 @@ export type AppId =
   | 'breaktip'
   | 'studio'
   | 'quickadd'
+  | 'changelog'
   | 'trophy';
 
 export interface AppMeta {
@@ -43,6 +44,7 @@ export const APPS: Record<AppId, AppMeta> = {
   control: { title: 'Control Panel', icon: 'control', w: 560, h: 560, key: () => 'control' },
   bin: { title: 'Recycle Bin', icon: 'binEmpty', w: 620, h: 420, key: () => 'bin' },
   import: { title: 'Import', icon: 'import', w: 560, h: 520 },
+  changelog: { title: 'Changelog', icon: 'help', w: 520, h: 520, key: () => 'changelog' },
   help: { title: 'Help', icon: 'help', w: 560, h: 520, key: () => 'help' },
   shop: { title: 'Shop', icon: 'shop', w: 380, h: 400, key: () => 'shop' },
   backup: { title: 'Backup & Sync', icon: 'backup', w: 480, h: 440, key: () => 'backup' },

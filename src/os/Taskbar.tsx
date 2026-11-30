@@ -30,6 +30,7 @@ export function studyMenuItems(simple = false): MenuItem[] {
     { label: 'Backup & Sync…', icon: 'backup', onClick: () => open('backup') },
     { label: 'Control Panel', icon: 'control', onClick: () => open('control') },
     { label: 'Help', icon: 'help', onClick: () => open('help') },
+    { label: `Changelog (v${__APP_VERSION__})`, icon: 'help', onClick: () => open('changelog'), testId: 'menu-changelog' },
     { sep: true },
     { label: 'Close all windows', onClick: () => closeAll() },
     { sep: true },

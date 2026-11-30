@@ -16,6 +16,7 @@ import { ControlPanel, BackupSync } from '../apps/ControlPanel/ControlPanel';
 import { RecycleBin } from '../apps/RecycleBin/RecycleBin';
 import { Importer } from '../apps/Importer/Importer';
 import { Help } from '../apps/Help/Help';
+import { Changelog } from '../apps/Changelog/Changelog';
 import { Shop } from '../apps/Shop/Shop';
 import { ImageViewer } from '../apps/DocumentViewer/ImageViewer';
 import { Properties } from '../apps/Library/Properties';
@@ -36,6 +37,7 @@ const REGISTRY: Record<AppId, ComponentType> = {
   bin: RecycleBin,
   import: Importer,
   help: Help,
+  changelog: Changelog,
   shop: Shop,
   backup: BackupSync,
   image: ImageViewer,
