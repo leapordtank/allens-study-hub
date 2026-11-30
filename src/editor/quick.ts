@@ -22,6 +22,10 @@ export interface QRow {
   cardId?: string; // def: the linked card
   origText?: string; // def: text when loaded, to tell hand-edited cards apart
   origTerm?: string; // def: term when loaded
+  /** def: indented bullets under the term ("Effective Communication" then its bullet list) */
+  sub?: string[];
+  origSub?: string; // def: the bullets when loaded (JSON)
+  origPrompt?: string; // def: the full definition text (meaning + bullets) when loaded
   origHl?: string; // def: green words when loaded (JSON)
   exclude?: StudyMode[];
   /** typed, pasted or edited here: gets a card when it has none (rows loaded untouched do not) */
@@ -187,6 +191,19 @@ export function parseNotes(input: { text?: string; html?: string }, opts: ParseO
       i = k - 1;
       continue;
     }
+    // a short term line with bullets right under it: one definition, the bullets are its indented lines
+    if (!BULLET_RE.test(line) && !endsColon && !counted && nWords(t) <= 8 && !/[.!?]$/.test(t) && !splitDef(t) && nextIsBullet) {
+      const subs: string[] = [];
+      let k = i + 1;
+      while (k < lines.length && lines[k].trim() && BULLET_RE.test(lines[k])) {
+        subs.push(BULLET_RE.exec(lines[k])![3].trim());
+        k++;
+      }
+      push({ kind: 'def', term: stripMarkup(t), text: '', sub: subs, fresh: true });
+      report.defs++;
+      i = k - 1;
+      continue;
+    }
     // a numbered or bulleted line may still be a definition ("1. Pampolitika - …")
     const b = BULLET_RE.exec(line);
     const body = b ? b[3].trim() : t;
@@ -268,6 +285,15 @@ export function describeReport(r: ParseReport, counts: number[] = []): string {
 
 const isSimpleDef = (def: Block[]): def is [Extract<Block, { type: 'p' }>] => def.length === 1 && def[0].type === 'p';
 
+/** A definition that is "meaning (optional) + one bullet list": the bullets become the row's indented sub-lines. */
+function splitSub(def: Block[]): { text: string; sub: string[] } | null {
+  const list = def.find((b) => b.type === 'list') as Extract<Block, { type: 'list' }> | undefined;
+  if (!list || def.some((b) => b.type !== 'list' && b.type !== 'p') || def.filter((b) => b.type === 'list').length !== 1 || def.filter((b) => b.type === 'p').length > 1) return null;
+  if (def.indexOf(list) !== def.length - 1) return null;
+  const p = def.find((b) => b.type === 'p') as Extract<Block, { type: 'p' }> | undefined;
+  return { text: p?.text ?? '', sub: list.items.map((i) => i.text) };
+}
+
 export function packToRows(pack: ReviewPack): QRow[] {
   const rows: QRow[] = [];
   for (const l of pack.lessons) {
@@ -288,7 +314,8 @@ export function packToRows(pack: ReviewPack): QRow[] {
           break;
         case 'defs':
           b.items.forEach((it, i) => {
-            const text = isSimpleDef(it.def) ? it.def[0].text : blocksText(it.def);
+            const ss = isSimpleDef(it.def) ? null : splitSub(it.def);
+            const text = ss ? ss.text : isSimpleDef(it.def) ? it.def[0].text : blocksText(it.def);
             const card = linkCard(it.term, blocksText(it.def), cards);
             rows.push({
               id: rid(),
@@ -297,13 +324,16 @@ export function packToRows(pack: ReviewPack): QRow[] {
               text,
               origText: text,
               origTerm: it.term,
+              origPrompt: blocksText(it.def),
+              origSub: JSON.stringify(ss?.sub ?? []),
+              ...(ss ? { sub: ss.sub } : {}),
               origHl: JSON.stringify(card?.highlights ?? []),
               highlights: card?.highlights ? [...card.highlights] : undefined,
               cardId: card?.id,
               exclude: it.exclude,
               newBlock: i === 0,
               ...(i === 0 ? { blockExclude: be } : {}),
-              ...(isSimpleDef(it.def) ? {} : { def: it.def }),
+              ...(isSimpleDef(it.def) || ss ? {} : { def: it.def }),
             });
           });
           if (!b.items.length) rows.push({ id: rid(), kind: 'keep', term: '', text: '', block: b, newBlock: true });
@@ -382,7 +412,8 @@ export function rowsToPack(base: ReviewPack, rows: QRow[]): RowsToPackResult {
         break;
       }
       case 'def': {
-        const defBlocks: Block[] = r.def ?? [{ type: 'p', text: r.text }];
+        const defBlocks: Block[] =
+          r.def ?? (r.sub?.length ? [...(r.text.trim() ? [{ type: 'p' as const, text: r.text }] : []), { type: 'list' as const, items: r.sub.map((t) => ({ text: t, level: 0 })) }] : [{ type: 'p', text: r.text }]);
         const item = { term: r.term, def: defBlocks, ...(r.exclude?.length ? { exclude: r.exclude } : {}) };
         if (fresh || (curBlock as Block | null)?.type !== 'defs') {
           const b: Block = withEx({ type: 'defs', items: [item] } as Block, r.blockExclude);
@@ -390,7 +421,7 @@ export function rowsToPack(base: ReviewPack, rows: QRow[]): RowsToPackResult {
           curBlock = b;
         } else (curBlock as Extract<Block, { type: 'defs' }>).items.push(item);
         // the card of this definition
-        const prompt = stripMarkup(r.def ? blocksText(r.def) : r.text).trim();
+        const prompt = stripMarkup(blocksText(defBlocks)).trim();
         const term = stripMarkup(r.term).trim();
         const hl = filterHighlights(r.highlights ?? [], { term, prompt });
         const card = r.cardId ? byId.get(r.cardId) : undefined;
@@ -399,8 +430,8 @@ export function rowsToPack(base: ReviewPack, rows: QRow[]): RowsToPackResult {
           links.set(r.id, card.id);
           card.lesson = lesson.id;
           // a card he edited by hand keeps its own text; an untouched one follows the reviewer
-          const edited = r.origText !== undefined && (r.text !== r.origText || r.term !== r.origTerm);
-          const untouched = !r.origText || stripMarkup(card.prompt).trim() === stripMarkup(r.origText).trim();
+          const edited = r.origText !== undefined && (r.text !== r.origText || r.term !== r.origTerm || JSON.stringify(r.sub ?? []) !== (r.origSub ?? '[]'));
+          const untouched = !r.origText || stripMarkup(card.prompt).trim() === stripMarkup(r.origPrompt ?? r.origText).trim();
           if (edited && untouched) {
             card.term = term;
             card.prompt = prompt;

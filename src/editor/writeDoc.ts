@@ -41,7 +41,8 @@ export function rowsToHtml(rows: QRow[]): string {
         out += `<li ${id}>${markupToHtml(r.text)}</li>`;
         break;
       case 'def':
-        out += `<p ${id}>${r.term.trim() ? `<b>${esc(stripMarkup(r.term))}</b> – ` : ''}${withMarks(r.text, r.highlights ?? [])}</p>`;
+        out += `<p ${id}>${r.term.trim() ? `<b>${esc(stripMarkup(r.term))}</b>${r.text.trim() ? ' – ' : ''}` : ''}${withMarks(r.text, r.highlights ?? [])}</p>`;
+        if (r.sub?.length) out += `<ul data-sub="1">${r.sub.map((t) => `<li>${withMarks(t, r.highlights ?? [])}</li>`).join('')}</ul>`;
         break;
       case 'note':
       case 'p':
@@ -73,8 +74,10 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
   const push = (el: Element, r: QRow) => {
     el.setAttribute('data-id', r.id);
     rows.push(r);
+    lastEl = el;
   };
   const text = (el: Element) => htmlToMarkup(el).replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+  let lastEl: Element | null = null;
   for (const el of Array.from(root.children)) {
     const tag = el.tagName;
     const old = take(el);
@@ -84,6 +87,24 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
     } else if (/^H[3-6]$/.test(tag)) {
       const t = text(el);
       if (t) push(el, { id: old?.id ?? rid(), kind: 'h2', term: '', text: t, newBlock: true });
+    } else if ((tag === 'UL' || tag === 'OL') && rows[rows.length - 1]?.kind === 'def' && lastEl && lastEl === el.previousElementSibling) {
+      // bullets directly under a definition (e.g. a term, then its indented bullets) are part of that definition
+      const owner = rows[rows.length - 1];
+      const subs: string[] = [];
+      const hl = [...(owner.highlights ?? [])];
+      Array.from(el.children).forEach((li) => {
+        const c = li.cloneNode(true) as HTMLElement;
+        c.querySelectorAll('mark').forEach((m) => {
+          const t = (m.textContent ?? '').replace(/\s+/g, ' ').trim();
+          if (t && !hl.some((h) => h.toLowerCase() === t.toLowerCase())) hl.push(t);
+          m.replaceWith(document.createTextNode(m.textContent ?? ''));
+        });
+        const t = text(c);
+        if (t) subs.push(t);
+      });
+      owner.sub = subs.length ? subs : undefined;
+      owner.highlights = hl.length ? hl : undefined;
+      el.setAttribute('data-sub', '1');
     } else if (tag === 'UL' || tag === 'OL') {
       Array.from(el.children).forEach((li, i) => {
         const lo = take(li);
@@ -115,6 +136,13 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
       if (sd) {
         term = sd.term;
         push(el, { ...(old?.kind === 'def' ? old : { id: old?.id ?? rid(), kind: 'def', fresh: true }), kind: 'def', term: sd.term, text: sd.def, newBlock: true } as QRow);
+        continue;
+      }
+      // a line that is only a bold term, with a list right under it: a definition whose meaning is that list
+      const onlyBold = !term && !marks.length && el.nextElementSibling?.tagName === 'UL' && !!clone.querySelector('b, strong') && (clone.textContent ?? '').trim() === (clone.querySelector('b, strong')?.textContent ?? '').trim();
+      if (onlyBold) {
+        const t = (clone.textContent ?? '').replace(/\s+/g, ' ').trim();
+        push(el, { ...(old?.kind === 'def' ? old : { id: old?.id ?? rid(), kind: 'def', fresh: true }), kind: 'def', term: t, text: '', newBlock: true } as QRow);
         continue;
       }
       const isDef = !!term || marks.length > 0 || old?.kind === 'def';

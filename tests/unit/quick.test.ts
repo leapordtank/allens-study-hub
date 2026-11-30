@@ -149,3 +149,40 @@ describe('a new card gets real green words, the same in every tab', () => {
     expect([...r.newHl.values()][0]).toEqual(card.highlights);
   });
 });
+
+describe('indented definitions keep their card', () => {
+  it('term + bullets: saved as one card, reopened as the same row, edit keeps the link', () => {
+    const base = { ...(JSON.parse(readFileSync('tests/fixtures/mini.reviewpack.json', 'utf8')) as ReviewPack), lessons: [], cards: [] };
+    const { rows } = parseNotes({ text: 'Effective Communication: ties ideas' });
+    const r0 = rows.find((x) => x.kind === 'def')!;
+    r0.text = '';
+    r0.sub = ['needed for school', 'needed for work'];
+    r0.highlights = ['school'];
+    const a = rowsToPack(base, rows);
+    expect(a.pack.cards).toHaveLength(1);
+    expect(a.pack.cards[0].prompt).toContain('needed for school');
+    const back = packToRows(a.pack);
+    const d = back.find((x) => x.kind === 'def')!;
+    expect(d.sub).toEqual(['needed for school', 'needed for work']);
+    expect(d.text).toBe('');
+    const b = rowsToPack(a.pack, back);
+    expect(b.pack.cards).toHaveLength(1);
+    expect(b.pack.cards[0].id).toBe(a.pack.cards[0].id);
+    d.sub = ['needed for school', 'needed for work', 'needed for life'];
+    const c = rowsToPack(a.pack, back);
+    expect(c.pack.cards).toHaveLength(1);
+    expect(c.pack.cards[0].id).toBe(a.pack.cards[0].id);
+    expect(c.pack.cards[0].prompt).toContain('needed for life');
+  });
+});
+
+describe('pasting a term with bullets under it', () => {
+  it('becomes one definition with sub-bullets', () => {
+    const { rows } = parseNotes({ text: 'Effective Communication\n• needed for school\n• needed for work\n\nCohesion: ties ideas together' });
+    const d = rows.filter((r) => r.kind === 'def');
+    expect(d).toHaveLength(2);
+    expect(d[0].term).toBe('Effective Communication');
+    expect(d[0].sub).toEqual(['needed for school', 'needed for work']);
+    expect(rows.some((r) => r.kind === 'li')).toBe(false);
+  });
+});

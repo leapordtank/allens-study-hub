@@ -598,6 +598,18 @@ export function QuickAdd(): ReactElement {
                     {!r.text.trim() && <span className="muted">(empty: double-click to type)</span>}
                   </div>
                 )}
+                {r.kind === 'def' && (r.sub?.length || editing === r.id) ? (
+                  <textarea
+                    className="field field--read"
+                    style={{ width: '100%', minHeight: 44, marginTop: 4 }}
+                    value={(r.sub ?? []).join('\n')}
+                    placeholder="Bullets under it, one per line"
+                    onChange={(e) => patch(r.id, { sub: e.target.value ? e.target.value.split('\n') : undefined })}
+                    onBlur={(e) => patch(r.id, { sub: e.target.value.split('\n').map((x) => x.trim()).filter(Boolean) })}
+                    aria-label="Bullets under this definition"
+                    data-testid="qrow-sub"
+                  />
+                ) : null}
               </div>
             )}
             <button className="btn btn--small qrow__more" aria-label={`Line options (${KIND_LABEL[r.kind]})`} onClick={(e) => (e.stopPropagation(), rowMenu(e, r))} onContextMenu={(e) => (e.preventDefault(), rowMenu(e, r))}>

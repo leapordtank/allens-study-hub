@@ -7,6 +7,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '4.5.0',
+    date: '2026-11-30',
+    notes: [
+      "Indented definitions: a term with bullets under it is one card (type it on the page, paste it from Word, or add bullets in the List tab)",
+    ],
+  },
+  {
     version: '4.4.0',
     date: '2026-11-30',
     notes: [

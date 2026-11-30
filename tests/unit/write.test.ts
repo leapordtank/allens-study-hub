@@ -68,3 +68,23 @@ describe('green marks appear in place', () => {
     expect(root.textContent).toBe('Katipunan – lihim na samahang itinatag noong 1892 sa Katipunan');
   });
 });
+
+describe('indented definitions (term with bullets under it)', () => {
+  const html = '<h2>L</h2><p><b>Effective Communication</b></p><ul><li>needed for <mark>school</mark></li><li>needed for work</li></ul><p><b>Cohesion</b> – ties ideas:</p><ul><li>pronouns</li></ul><ul><li>plain list</li></ul>';
+  it('a bold line plus a list becomes one definition with sub-bullets', () => {
+    const rows = htmlToRows(page(html), []);
+    const d = rows.filter((r) => r.kind === 'def');
+    expect(d.length).toBe(2);
+    expect(d[0].term).toBe('Effective Communication');
+    expect(d[0].sub).toEqual(['needed for school', 'needed for work']);
+    expect(d[0].highlights).toEqual(['school']);
+    expect(d[1].term).toBe('Cohesion');
+    expect(d[1].sub).toEqual(['pronouns']);
+    expect(rows.some((r) => r.kind === 'li' || r.text === 'plain list')).toBe(true);
+  });
+  it('round-trips through the page', () => {
+    const rows = htmlToRows(page(html), []);
+    const back = htmlToRows(page(rowsToHtml(rows)), rows);
+    expect(back.filter((r) => r.kind === 'def').map((r) => [r.term, r.sub])).toEqual(rows.filter((r) => r.kind === 'def').map((r) => [r.term, r.sub]));
+  });
+});

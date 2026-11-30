@@ -120,3 +120,17 @@ test('QA: start with a blank page; Cards tab matches the Page (same green words)
   await q.getByTestId('view-page').click();
   await expect(q.locator('.write-page mark.hl').first()).toBeVisible(); // the Page shows the same green words (it used to show none)
 });
+
+test('Editor: a term with bullets under it is one definition, shown in List and studied as a card', async ({ page }) => {
+  await boot(page);
+  await studyMenu(page, 'Editor');
+  const q = win(page, 'quickadd');
+  await q.getByTestId('quick-paste').fill(['ARALIN 1', 'Effective Communication', '• needed for school', '• needed for work'].join('\n'));
+  await expect(q.getByTestId('quick-summary')).toContainText('1 definition');
+  await q.getByTestId('quick-create').click();
+  await q.getByTestId('view-list').click();
+  await expect(q.getByTestId('qrow-def')).toHaveCount(1);
+  await expect(q.getByTestId('qrow-sub')).toHaveValue('needed for school\nneeded for work');
+  await q.getByTestId('view-page').click();
+  await expect(q.locator('.write-page ul li')).toHaveCount(2);
+});

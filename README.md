@@ -77,6 +77,7 @@ Open **My Library**. Double-click (or tap) to open things. Right-click (or long-
 
 Write the reviewer in Word as before: the **term** and the **sub-terms** in **bold**. Then either:
 - **Study → Import files…** and pick the .docx (best when the definitions are in a two-column table, term on the left). Every definition becomes a card. Bold stays bold: it does **not** decide what is a green word. You choose the green words yourself (select words, then **Hide this**). Importing the same file again updates that pack and keeps your progress.
+- **Term with bullets:** a short bold line with bullets right under it (like `Effective Communication` then its bullets) is one definition; Learn and Cover ask about the bullets.
 - **Study → Quick Add → Open slides or a Word file…** (best for lines like `Term - meaning`). Then select the words you want hidden and press **Green**.
 
 No copying term and definition one by one.
