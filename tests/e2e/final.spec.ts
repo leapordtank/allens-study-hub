@@ -322,3 +322,50 @@ test('typing one letter never shows the answer', async ({ page }) => {
   await expect(w.getByTestId('def-passage')).toHaveText(before);
   await expect(w.locator('mark.hl')).toHaveCount(0);
 });
+
+test('Card Editor feed: select words on a card, they turn green with no extra clicks', async ({ page }) => {
+  test.skip(isPhone(page), 'selection by script');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'Learn…');
+  await win(page, 'learn').getByRole('button', { name: 'Close' }).last().click();
+  await page.evaluate(() => undefined);
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId(`item-${pack.title}`).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Properties' }).count();
+  await page.keyboard.press('Escape');
+  const { openCards } = { openCards: async () => { await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick(); await win(page, 'document').getByTestId('study-this').click(); await page.getByRole('menuitem', { name: 'Edit cards' }).click(); } };
+  await openCards();
+  const ed = win(page, 'cardeditor');
+  const text = ed.locator('.feedcard__text').first();
+  await text.evaluate((el) => {
+    const r = document.createRange();
+    const n = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
+    r.setStart(n, 0);
+    r.setEnd(n, Math.min(5, (n.textContent ?? '').length));
+    const s = window.getSelection()!;
+    s.removeAllRanges();
+    s.addRange(r);
+    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await expect(ed.locator('.feedcard mark.hl').first()).toBeVisible();
+});
+
+test('Card Editor feed: click one word to highlight it; star a card and Study starred', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
+  await win(page, 'document').getByTestId('study-this').click();
+  await page.getByRole('menuitem', { name: 'Edit cards' }).click();
+  const ed = win(page, 'cardeditor');
+  await expect(ed.getByTestId('study-starred')).toBeDisabled();
+  const card = ed.locator('.feedcard').first();
+  await card.locator('.feedcard__text .feedword').filter({ hasText: /\w{4,}/ }).first().click();
+  await expect(card.locator('mark.hl').first()).toBeVisible();
+  await card.getByTestId('star').click();
+  await expect(ed.getByTestId('study-starred')).toBeEnabled();
+  await ed.getByTestId('study-starred').click();
+  await expect(win(page, 'learn').getByTestId('question')).toBeVisible();
+});

@@ -859,3 +859,34 @@ mark.find.is-current {
 .rv-indent {
   margin-left: 1.4em;
 }
+
+.feedcard {
+  background: var(--doc);
+  color: var(--doc-text);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 0.6em 0.8em;
+  margin: 0 0 0.6em;
+}
+.feedcard.is-sel {
+  outline: 2px solid var(--sel);
+}
+.feedcard__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.feedcard__term {
+  user-select: text;
+}
+.feedcard__text {
+  margin: 0.3em 0 0;
+  user-select: text;
+}
+
+.feedword {
+  cursor: pointer;
+}
+.feedword:hover {
+  background: var(--green-bg);
+}

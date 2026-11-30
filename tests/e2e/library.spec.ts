@@ -158,6 +158,7 @@ test('7. Blurt and Cover: misses make cards due', async ({ page }) => {
   await doc.getByTestId('study-this').click();
   await page.getByRole('menuitem', { name: 'Edit cards' }).click();
   const ed = win(page, 'cardeditor');
+  await ed.getByTestId('feed-toggle').click(); // the table view has the Next review column
   await expect(ed.getByTestId('card-Tejeros Convention (1897)')).toContainText('today');
 });
 

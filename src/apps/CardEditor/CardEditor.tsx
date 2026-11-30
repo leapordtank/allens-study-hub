@@ -12,6 +12,7 @@ import { confirmBox, customBox, toast } from '../../os/Dialog';
 import { Select } from '../shared/Bits';
 import { localDate, prettyDate } from '../../core/dates';
 import { open } from '../../os/wm';
+import { menuFromElement } from '../../os/ContextMenu';
 import { mastery } from '../../core/scheduler';
 import { defaultHighlights } from '../../core/highlights';
 import { buildPassage, chooseBlanks } from '../../core/defcards';
@@ -44,6 +45,79 @@ function StylePreview({ card, hl }: { card: Card; hl: string[] }): ReactElement 
   );
 }
 
+/** One card in the feed: select words to make them green (no row to pick first), ⋮ for the rest. */
+function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: string; card: Card; hl: string[]; starred: boolean; selected: boolean; onSelect: () => void }): ReactElement {
+  const [editing, setEditing] = useState(false);
+  const [term, setTerm] = useState(card.term);
+  const [prompt, setPrompt] = useState(card.prompt);
+  const clean = (w: string) => w.replace(/^[^p{L}p{N}]+|[^p{L}p{N}]+$/gu, '');
+  const toggle = (raw: string) => {
+    const phrase = clean(raw.replace(/s+/g, ' ').trim());
+    if (phrase && phrase.split(' ').length <= 4) void repo.editCard(packId, card.id, { highlights: toggleHighlight(hl, phrase, card.term) });
+  };
+  const fromSelection = () => {
+    const sel = window.getSelection();
+    const t = sel?.toString() ?? '';
+    if (!t.trim()) return;
+    sel?.removeAllRanges();
+    toggle(t);
+  };
+  const show = (text: string) =>
+    highlightSegments(stripMarkup(text), hl).map((x, i) =>
+      x.hl ? (
+        <mark key={i} className="hl" role="button" title="Tap to remove" onClick={() => !window.getSelection()?.toString().trim() && toggle(x.text)}>
+          {x.text}
+        </mark>
+      ) : (
+        <span key={i}>
+          {x.text.split(/(s+)/).map((w, k) => (
+            <span key={k} className="feedword" onClick={() => w.trim() && !window.getSelection()?.toString().trim() && toggle(w)}>
+              {w}
+            </span>
+          ))}
+        </span>
+      ),
+    );
+  return (
+    <div className={`feedcard${selected ? ' is-sel' : ''}`} onClick={onSelect} data-testid={`feed-${stripMarkup(card.term) || card.id}`}>
+      <div className="feedcard__top">
+        {editing ? (
+          <input className="field grow" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Term" />
+        ) : (
+          <strong className="grow feedcard__term" onMouseUp={fromSelection} onTouchEnd={() => window.setTimeout(fromSelection, 300)}>
+            {stripMarkup(card.term) ? show(card.term) : <span className="muted">(definition only)</span>}
+          </strong>
+        )}
+        <button className="btn btn--small" aria-pressed={starred} aria-label={starred ? 'Unstar card' : 'Star card'} title="Star this card" onClick={() => void repo.editCard(packId, card.id, { starred: !starred })} data-testid="star">
+          {starred ? '★' : '☆'}
+        </button>
+        <button
+          className="btn btn--small"
+          aria-label="Card options"
+          onClick={(e) =>
+            menuFromElement(e.currentTarget, [
+              { label: editing ? 'Save text' : 'Edit text', onClick: async () => { if (editing) await repo.editCard(packId, card.id, { term: term.trim(), prompt: prompt.trim() }); setEditing(!editing); } },
+              { label: 'Study this card', onClick: () => open('learn', { packId, cardIds: [card.id], autostart: true }) },
+              { label: 'Clear green words (auto)', onClick: () => void repo.editCard(packId, card.id, { highlights: [] }) },
+              { sep: true },
+              { label: 'Delete', onClick: () => void repo.deleteCard(packId, card.id) },
+            ], 'Card')
+          }
+        >
+          ⋮
+        </button>
+      </div>
+      {editing ? (
+        <textarea className="field" style={{ width: '100%', minHeight: 70 }} value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="Text" />
+      ) : (
+        <p className="feedcard__text" onMouseUp={fromSelection} onTouchEnd={() => window.setTimeout(fromSelection, 300)}>
+          {show(card.prompt)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 type Col = 'lesson' | 'term' | 'prompt' | 'kind' | 'box' | 'due';
 
 export function CardEditor(): ReactElement {
@@ -54,6 +128,7 @@ export function CardEditor(): ReactElement {
   const [lessonF, setLessonF] = useState('');
   const [sort, setSort] = useState<{ col: Col; dir: 1 | -1 }>({ col: 'lesson', dir: 1 });
   const [sel, setSel] = useState<string | null>((win.props.cardId as string) ?? null);
+  const [feed, setFeed] = useState(true);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ id: string; col: 'term' | 'prompt' } | null>(null);
   const pack = data?.pack;
@@ -126,6 +201,17 @@ export function CardEditor(): ReactElement {
         </button>
         <button
           className="btn btn--small"
+          disabled={!data.edits.some((e) => e.starred)}
+          onClick={() => open('learn', { packId, cardIds: data.edits.filter((e) => e.starred).map((e) => e.cardId), autostart: true })}
+          data-testid="study-starred"
+        >
+          Study starred ★{data.edits.filter((e) => e.starred).length || ''}
+        </button>
+        <button className="btn btn--small" aria-pressed={feed} onClick={() => setFeed((v) => !v)} data-testid="feed-toggle">
+          {feed ? 'Table view' : 'Cards view'}
+        </button>
+        <button
+          className="btn btn--small"
           disabled={!checked.size && !card}
           onClick={() => open('learn', { packId, cardIds: checked.size ? [...checked] : [card!.id], autostart: true })}
           data-testid="study-these"
@@ -150,7 +236,17 @@ export function CardEditor(): ReactElement {
         </Select>
       </div>
       <div className="winbody" style={{ gap: 4 }}>
-        <div className="listview" style={{ flex: '1 1 55%', minHeight: 120 }}>
+        {feed && (
+          <div className="page-scroll" style={{ flex: '1 1 auto' }} data-testid="card-feed">
+            <div className="page-inner" style={{ maxWidth: 'none' }}>
+              <p className="muted" style={{ margin: '0 0 6px' }}>Select words to make them green (tap a green word to remove it). These are the words Learn and Cover hide.</p>
+              {rows.map((c) => (
+                <FeedCard key={c.id} packId={packId} card={c} hl={cardHighlights(pack.data, c, data.edits.find((e) => e.cardId === c.id))} starred={!!data.edits.find((e) => e.cardId === c.id)?.starred} selected={sel === c.id} onSelect={() => setSel(c.id)} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="listview" style={{ flex: '1 1 55%', minHeight: 120, display: feed ? 'none' : undefined }}>
           <table className="details">
             <thead>
               <tr>
@@ -206,8 +302,8 @@ export function CardEditor(): ReactElement {
             </tbody>
           </table>
         </div>
-        {card && <CardPanel key={card.id} packId={packId} card={card} edit={edit} highlights={cardHighlights(pack.data, card, edit)} />}
-        {card && <StylePreview card={card} hl={edit?.highlights?.length ? edit.highlights : defaultHighlights(card)} />}
+        {!feed && card && <CardPanel key={card.id} packId={packId} card={card} edit={edit} highlights={cardHighlights(pack.data, card, edit)} />}
+        {!feed && card && <StylePreview card={card} hl={edit?.highlights?.length ? edit.highlights : defaultHighlights(card)} />}
       </div>
       <div className="statusbar">
         <span>

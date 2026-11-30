@@ -149,6 +149,8 @@ export interface CardEdit {
   prompt?: string;
   alts?: string[];
   highlights?: string[];
+  /** starred in the Card Editor ("Study starred") */
+  starred?: boolean;
   /** ids this card had before its text was edited in Pack Studio (progress carried over) */
   prevIds?: string[];
   updatedAt: number;

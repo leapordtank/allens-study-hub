@@ -63,6 +63,14 @@ Judgment calls made while building, where the spec left room or something had to
 
 - **Study style "both":** a card with a term alternates term + definition and definition only, by how many times it has been asked (even = with term). Cards without a term stay definition only. Blurt treats "both" as term + definition. The pack format stays version 2; `studyStyle` just accepts one more value, "both".
 
+## Gizmo research (help.gizmo.ai articles, read 2026-11-30)
+
+- **Highlighting:** Gizmo adds a green word by clicking it, a phrase by click-and-drag, and removes it by clicking the green word; highlighted words are what Memorise quizzes, and at first only some are blanked on new cards (help.gizmo.ai/en/articles/13166301). Already matched by progressive blanking; the Card Editor now has a **Cards view** feed with the same gestures (click a word, select a phrase, tap green to remove), no row to pick first.
+- **Card menu:** Gizmo edits through a three-dot menu and has starred cards with "Study starred" (articles/13761411). Added: ⋮ menu per card (edit text, study, clear green words, delete) and ★ stars with a **Study starred** button.
+- **Already matching:** hearts start at 15 and a wrong answer costs one, refilling over 10-minute steps (articles/15623061); Mixed adds match, true/false and ordering (articles/13906596); a missed card returns sooner, even in the same session (articles/15647638); streak freezes and repairs (articles/14617007).
+- **Not adopted:** AI-generated wrong options, Live games, leagues (no server, no AI, by design).
+- **Not verified:** exact Gizmo scheduling intervals and tap counts were not in the pages. Our own spacing rules are backed by the studies in RESEARCH.md.
+
 ## Accessibility and colours
 
 - **Inactive title bar** starts at `#6E6E6E` instead of `#808080`, so its white text reaches 4.5:1.
