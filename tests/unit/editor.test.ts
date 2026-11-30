@@ -150,5 +150,9 @@ describe('docx export', () => {
     const defs = pack.lessons[0].blocks.find((b) => b.type === 'defs') as Extract<Block, { type: 'defs' }>;
     const text = JSON.stringify(defs.items[0].def);
     expect(text).toContain('**Espanya**');
+    // and they are saved as the card's green words (the term first), so every screen shows them
+    const card = pack.cards.find((x) => x.term.startsWith('Katipunan'))!;
+    expect(card.highlights).toEqual(expect.arrayContaining(['Katipunan', 'Espanya']));
+    expect(card.highlights![0]).toBe('Katipunan');
   });
 });

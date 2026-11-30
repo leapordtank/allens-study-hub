@@ -73,6 +73,14 @@ Open **My Library**. Double-click (or tap) to open things. Right-click (or long-
 
 **Definition only** (the setting in the top bar) means Learn shows just the definition with the green words hidden. You never type a term. **Term + definition** keeps terms.
 
+## From a Word reviewer (your usual way)
+
+Write the reviewer in Word as before: the **term** and the **sub-terms** in **bold**. Then either:
+- **Study → Import files…** and pick the .docx (best when the definitions are in a two-column table, term on the left). The bold term and bold sub-terms become the **green words**, and every definition becomes a card. Importing the same file again updates that pack and keeps your progress.
+- **Study → Quick Add → Open slides or a Word file…** (best for lines like `Term - meaning`). Then select any extra words and press **Green**.
+
+No copying term and definition one by one.
+
 ## Cover
 
 Open a document and press **Cover**. Key words hide behind small chips; tap to reveal, tap again to cover. **Cover:** Terms / Definitions / Key words / Both. **Level:** 1 key words, 2 key words + auto, 3 everything. **Reveal all**, **Re-cover all** and **Next uncovered** are in the bar. Space or Enter reveals the next one.

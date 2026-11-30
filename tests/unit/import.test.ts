@@ -222,13 +222,14 @@ describe('docx import (house style)', () => {
     expect(side.images).toHaveLength(1);
     expect(pack.images[side.images[0]]).toMatch(/^data:image\/png;base64,/);
     expect(pack.cards).toEqual([
-      { id: cardId('D', 'Dayalekto', 'Barayti ng wika batay sa lugar.'), lesson: 'L1', kind: 'D', term: 'Dayalekto', prompt: 'Barayti ng wika batay sa lugar.' },
+      { id: cardId('D', 'Dayalekto', 'Barayti ng wika batay sa lugar.'), lesson: 'L1', kind: 'D', term: 'Dayalekto', prompt: 'Barayti ng wika batay sa lugar.', highlights: ['Dayalekto'] },
       {
         id: cardId('D', 'Sosyolek', 'Barayti ng wika batay sa pangkat panlipunan.'),
         lesson: 'L1',
         kind: 'D',
         term: 'Sosyolek',
         prompt: 'Barayti ng wika batay sa pangkat panlipunan.',
+        highlights: ['Sosyolek'],
       },
     ]);
     expect(pack.lessons[1].blocks).toEqual([{ type: 'p', text: 'Maikling talata.' }]);
