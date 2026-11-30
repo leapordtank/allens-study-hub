@@ -58,6 +58,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        // a new version replaces the old one as soon as it is downloaded (otherwise it waits until the app is fully closed)
+        skipWaiting: true,
+        clientsClaim: true,
         importScripts: ['share-target.js'],
       },
     }),

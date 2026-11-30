@@ -4,6 +4,16 @@ let reg: ServiceWorkerRegistration | undefined;
 export function watchUpdates(r: ServiceWorkerRegistration | undefined): void {
   reg = r;
   if (!r) return;
+  // a new version took over: reload once so the page runs it (not on the very first install)
+  let hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded) {
+      reloaded = true;
+      location.reload();
+    }
+    hadController = true;
+  });
   const check = () => void r.update().catch(() => undefined);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
   window.setInterval(check, 30 * 60 * 1000);
