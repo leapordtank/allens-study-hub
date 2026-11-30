@@ -45,7 +45,7 @@ export function rowsToHtml(rows: QRow[]): string {
         break;
       case 'note':
       case 'p':
-        out += `<p ${id}>${markupToHtml(r.text)}</p>`;
+        out += `<p ${id}>${markupToHtml(r.text) || '<br>'}</p>`;
         break;
       case 'keep':
         out += `<div ${id} contenteditable="false" class="write-keep">A table, picture or layout (kept as it is; change it in Pack Studio)</div>`;
@@ -106,7 +106,7 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
       const body = text(clone);
       if (!body && !term) continue;
       // a new line typed as "Term – meaning" / "Term: meaning" is a definition too (same rules as pasting)
-      const sd = !term && !marks.length && (!old || old.kind === 'def') ? splitDef(body) : null;
+      const sd = !term && !marks.length && (!old || old.kind === 'def' || ((old.kind === 'p' || old.kind === 'note') && stripMarkup(old.text) !== stripMarkup(body))) ? splitDef(body) : null;
       if (sd) {
         term = sd.term;
         rows.push({ ...(old?.kind === 'def' ? old : { id: old?.id ?? rid(), kind: 'def', fresh: true }), kind: 'def', term: sd.term, text: sd.def, newBlock: true } as QRow);
@@ -114,7 +114,7 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
       }
       const isDef = !!term || marks.length > 0 || old?.kind === 'def';
       if (isDef) {
-        const keepHl = marks.length ? marks : old?.kind === 'def' && !marks.length && old.highlights && body === old.text ? old.highlights : [];
+        const keepHl = marks; // green words are exactly the marked words on the page: remove the mark and the green word is gone
         rows.push({
           ...(old?.kind === 'def' ? old : { id: old?.id ?? rid(), kind: 'def', fresh: true }),
           kind: 'def',

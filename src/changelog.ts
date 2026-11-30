@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
     notes: [
       "One Editor for everything: Page, List, Cards and Advanced tabs. Quick Add is now called Editor; Pack Studio and the Card Editor live inside it.",
       "Fixed: green words can now be un-greened everywhere (Cards tab, Document view, Editor), including the term. Tapping a green mark removes every green word inside it, and quick taps no longer bring words back.",
+      "Found by testing as a student: un-greening in the Page tab now sticks; new cards start with real green words that every tab shows; typing on a blank page no longer goes into the lesson title; Start with a blank page button; Cover tells you when there are no green words yet.",
       "Cards tab: click a word to green it, select words for a phrase, tap green to remove, star cards, Study starred.",
       "Row menu: choose where each line is used (Learn, Blurt, Cover). Export Word, Quizlet and .reviewpack.json from the ⋯ menu.",
     ],

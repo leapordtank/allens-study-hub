@@ -348,6 +348,11 @@ export function DocumentViewer(): ReactElement {
           >
             Next uncovered
           </button>
+          {!pack?.data.cards.some((c) => greensOf(c).length) && pref.level < 3 && (
+            <span className="muted" data-testid="cover-hint">
+              No green words yet: select words to hide them, or choose Level 3.
+            </span>
+          )}
           <span className="grow" data-testid="recite-counts">
             Level {pref.level} · {revealAll ? stats.chips : Math.min(revealed.size, stats.chips)} of {stats.chips} revealed · {missed} marked missed
             {got ? ` · ${got} got it` : ''}

@@ -322,6 +322,8 @@ export interface RowsToPackResult {
   removed: Card[];
   /** row id → card id, for rows that got a (new or existing) card */
   links: Map<string, string>;
+  /** row id → green words given to a NEW card (picked for it), so every tab shows the same words */
+  newHl: Map<string, string[]>;
 }
 
 /** Build the pack back from the rows. Existing cards keep their id (progress is kept) and their hand edits. */
@@ -345,6 +347,7 @@ export function rowsToPack(base: ReviewPack, rows: QRow[]): RowsToPackResult {
   const byId = new Map(cards.map((c) => [c.id, c]));
   const keptCardIds = new Set<string>();
   const links = new Map<string, string>();
+  const newHl = new Map<string, string[]>();
   const newCards: Card[] = [];
   const withEx = <T extends Block>(b: T, ex?: StudyMode[]): T => (ex?.length ? ({ ...b, exclude: ex } as T) : b);
   for (const r of rows) {
@@ -409,7 +412,11 @@ export function rowsToPack(base: ReviewPack, rows: QRow[]): RowsToPackResult {
         } else if (!r.fresh) {
           // loaded without a card and not touched: stays as it is
         } else if (prompt && (term || hl.length)) {
-          const nc: Card = { id: cardId('D', term, prompt), lesson: lesson.id, kind: 'D', term, prompt, ...(hl.length ? { highlights: hl } : {}), ...(r.exclude?.length ? { exclude: r.exclude } : {}) };
+          // a new card with no green words yet gets picked ones (term first), saved for real: Page, Cards, Learn and Cover then agree
+          const bare = term.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+          const picked = hl.length ? hl : filterHighlights([bare, ...autoPicks({ term, prompt }, []).slice(0, 3)].filter(Boolean), { term, prompt });
+          if (!hl.length && picked.length) newHl.set(r.id, picked);
+          const nc: Card = { id: cardId('D', term, prompt), lesson: lesson.id, kind: 'D', term, prompt, ...(picked.length ? { highlights: picked } : {}), ...(r.exclude?.length ? { exclude: r.exclude } : {}) };
           if (!byId.has(nc.id) && !newCards.some((x) => x.id === nc.id)) newCards.push(nc);
           else keptCardIds.add(nc.id);
           links.set(r.id, nc.id);
@@ -440,7 +447,7 @@ export function rowsToPack(base: ReviewPack, rows: QRow[]): RowsToPackResult {
     lessons,
     cards: [...finalCards.map((c) => (lessonIds.has(c.lesson) ? c : { ...c, lesson: lessons[0].id })), ...newCards],
   };
-  return { pack, removed, links };
+  return { pack, removed, links, newHl };
 }
 
 // ---------------------------------------------------------------- checks in plain words

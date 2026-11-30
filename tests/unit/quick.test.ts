@@ -137,3 +137,15 @@ describe('typed trigger and slide import', () => {
     expect(rows.filter((r) => r.kind === 'lesson').map((r) => r.text)).toEqual(['Ang Katipunan', 'Ang Himagsikan']);
   });
 });
+
+describe('a new card gets real green words, the same in every tab', () => {
+  it('rowsToPack saves picked words (term first) and reports them for the rows', () => {
+    const { rows } = parseNotes({ text: 'Katipunan: lihim na samahang itinatag noong 1892 upang makamit ang kalayaan mula sa Espanya' });
+    const base = { ...(JSON.parse(readFileSync('tests/fixtures/mini.reviewpack.json', 'utf8')) as ReviewPack), lessons: [], cards: [] };
+    const r = rowsToPack(base, rows);
+    const card = r.pack.cards[0];
+    expect(card.highlights![0]).toBe('Katipunan');
+    expect(card.highlights!.length).toBeGreaterThan(1);
+    expect([...r.newHl.values()][0]).toEqual(card.highlights);
+  });
+});

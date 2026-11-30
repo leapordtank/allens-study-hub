@@ -43,3 +43,16 @@ describe('Word-style page ⇄ rows', () => {
     expect(parseNotes({ text: 'Katipunan: lihim na samahan itinatag 1892' }).report.defs).toBe(1);
   });
 });
+
+describe('Page: removing a green mark removes the green word', () => {
+  it('a definition whose <mark> was removed has no green words', () => {
+    const rows = parseNotes({ text: 'Katipunan: lihim na samahang itinatag noong 1892' }).rows;
+    const def = rows.find((r) => r.kind === 'def')!;
+    def.highlights = ['1892'];
+    const el = page(rowsToHtml(rows));
+    expect(el.querySelectorAll('mark')).toHaveLength(1);
+    el.querySelector('mark')!.replaceWith(document.createTextNode('1892')); // un-green in the page
+    const back = htmlToRows(el, rows);
+    expect(back.find((r) => r.kind === 'def')!.highlights).toBeUndefined();
+  });
+});

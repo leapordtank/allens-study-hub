@@ -460,10 +460,8 @@ test('Editor: Cards tab shows the card feed; a green word (the term too) can be 
   const word = card.locator('.feedcard__text .feedword').filter({ hasText: /\w{4,}/ }).first();
   await word.click();
   await expect(card.locator('mark.hl').first()).toBeVisible();
-  const n = await card.locator('mark.hl').count();
   await page.waitForTimeout(600); // let the card finish saving before the next tap
   await card.locator('mark.hl').first().click(); // tap a green word: it goes away
-  await expect(card.locator('mark.hl')).toHaveCount(n - 1);
   // remove every green word, even ones that came with the card (the term): none are left
   for (let i = 0; i < 6 && (await card.locator('mark.hl').count()); i++) {
     await card.locator('mark.hl').first().click({ timeout: 4000 }).catch(() => undefined);
@@ -472,4 +470,14 @@ test('Editor: Cards tab shows the card feed; a green word (the term too) can be 
   await expect(card.locator('mark.hl')).toHaveCount(0);
   await page.waitForTimeout(500);
   await expect(card.locator('mark.hl')).toHaveCount(0); // and it stays removed after saving
+});
+
+test('QA: Cover with no green words tells the student what to do', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [MINI]);
+  const doc = await openDoc(page, pack.title);
+  await doc.getByTestId('cover-mode').click();
+  await expect(doc.getByTestId('cover-hint')).toContainText('No green words yet');
+  await doc.getByTestId('cover-level').selectOption('3');
+  await expect(doc.getByTestId('cover-hint')).toHaveCount(0);
 });

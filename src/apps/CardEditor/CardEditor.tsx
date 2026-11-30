@@ -124,6 +124,7 @@ type Col = 'lesson' | 'term' | 'prompt' | 'kind' | 'box' | 'due';
 export function CardEditor(): ReactElement {
   const win = useWin();
   const packId = (win.props.packId ?? win.props.id) as string; // opened alone, or as a tab of the Editor
+  const embedded = win.props.packId === undefined && win.props.id !== undefined;
   const data = useLive(async () => ({ pack: await repo.getPack(packId), states: await repo.statesFor(packId), edits: await repo.editsFor(packId) }), [packId]);
   const [q, setQ] = useState('');
   const [lessonF, setLessonF] = useState('');
@@ -134,7 +135,7 @@ export function CardEditor(): ReactElement {
   const [editing, setEditing] = useState<{ id: string; col: 'term' | 'prompt' } | null>(null);
   const pack = data?.pack;
   useEffect(() => {
-    if (pack) win.setTitle(`Cards - ${pack.title}`);
+    if (pack && !embedded) win.setTitle(`Cards - ${pack.title}`);
   }, [pack?.title]);
   useEffect(() => {
     if (win.props.cardId) setSel(win.props.cardId as string);
@@ -220,9 +221,11 @@ export function CardEditor(): ReactElement {
         >
           Study {checked.size ? `these ${checked.size}` : 'this'} now
         </button>
-        <button className="btn btn--small" onClick={() => open('quickadd', { id: packId })}>
-          Edit in the Editor
-        </button>
+        {!embedded && (
+          <button className="btn btn--small" onClick={() => open('quickadd', { id: packId })}>
+            Edit in the Editor
+          </button>
+        )}
         <button className="btn btn--small" disabled={!card} onClick={delCard}>
           Delete card
         </button>
@@ -310,7 +313,7 @@ export function CardEditor(): ReactElement {
         <span>
           {rows.length} of {pack.data.cards.length} cards
         </span>
-        <span>Double-click a term or prompt to edit. Edits keep your progress.</span>
+        <span>{feed ? 'Use ⋮ on a card to edit its text. Edits keep your progress.' : 'Double-click a term or prompt to edit. Edits keep your progress.'}</span>
       </div>
     </>
   );

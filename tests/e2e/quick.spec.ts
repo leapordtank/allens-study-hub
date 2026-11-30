@@ -22,11 +22,11 @@ test('Editor: paste, hide a word, Study now → a definition question with a hid
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let n: Node | null;
     while ((n = w.nextNode())) {
-      const i = (n.textContent ?? '').indexOf('1892');
+      const i = (n.textContent ?? '').indexOf('itinatag');
       if (i >= 0) {
         const r = document.createRange();
         r.setStart(n, i);
-        r.setEnd(n, i + 4);
+        r.setEnd(n, i + 8);
         const s = window.getSelection()!;
         s.removeAllRanges();
         s.addRange(r);
@@ -37,8 +37,8 @@ test('Editor: paste, hide a word, Study now → a definition question with a hid
     throw new Error('no 1892');
   });
   await q.getByTestId('quick-hide').click(); // 4
-  await expect(q.locator('mark.hl').first()).toHaveText('1892');
-  await expect(q.getByTestId('preview-learn')).toContainText('na samahang');
+  await expect(q.locator('mark.hl').filter({ hasText: 'itinatag' }).first()).toBeVisible();
+  if (!isPhone(page)) await expect(q.getByTestId('preview-learn').locator('.blank').first()).toBeVisible(); // (on a phone the preview is inside a closed 'How it looks')
   await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
   await q.getByTestId('quick-study').click(); // 5
   const l = win(page, 'learn');
@@ -83,7 +83,7 @@ test('Word-style page: type a definition, add a green word, Study now', async ({
   await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
   await q.getByTestId('view-list').click();
   await expect(q.getByTestId('qrow-def')).toHaveCount(4);
-  await expect(q.locator('mark.hl').first()).toHaveText('kabanalan');
+  await expect(q.locator('mark.hl').filter({ hasText: 'kabanalan' }).first()).toBeVisible();
 });
 
 test('Editor: open a PowerPoint file and get lessons and definitions', async ({ page }) => {
@@ -99,4 +99,24 @@ test('Editor: open a PowerPoint file and get lessons and definitions', async ({ 
   await expect(q.getByTestId('quick-summary')).toContainText('1 lesson');
   await q.getByTestId('quick-create').click();
   await expect(q.getByTestId('write-editor').locator('p b').first()).toHaveText('Katipunan');
+});
+
+test('QA: start with a blank page; Cards tab matches the Page (same green words); no duplicate Editor button', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await studyMenu(page, 'Editor');
+  const q = win(page, 'quickadd');
+  await q.getByTestId('quick-blank').click();
+  await expect(q.getByTestId('write-editor')).toBeVisible();
+  await page.keyboard.type('Katipunan – lihim na samahang itinatag noong 1892 upang makamit ang kalayaan mula sa Espanya');
+  await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
+  await expect(q.getByTestId('quick-sum')).toContainText('1 definition');
+  await q.getByTestId('view-cards').click();
+  await expect(q.locator('.feedcard mark.hl').first()).toBeVisible();
+  const cardMarks = await q.locator('.feedcard mark.hl').allInnerTexts();
+  expect(cardMarks.length).toBeGreaterThan(0);
+  await expect(q.getByRole('button', { name: 'Edit in the Editor' })).toHaveCount(0);
+  await expect(q).not.toContainText('Double-click a term or prompt'); // that hint is for the table view only
+  await q.getByTestId('view-page').click();
+  await expect(q.locator('.write-page mark.hl').first()).toBeVisible(); // the Page shows the same green words (it used to show none)
 });

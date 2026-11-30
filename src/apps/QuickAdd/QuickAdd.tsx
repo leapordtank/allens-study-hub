@@ -117,6 +117,10 @@ export function QuickAdd(): ReactElement {
       pack.title = t || 'My reviewer';
       const out = await repo.savePack(pack, 'new', { kind: 'pack' });
       base.current = (await repo.getPack(out.id))!.data;
+      const stored = packToRows(base.current);
+      setRows(stored);
+      latest.current = { ...latest.current, rows: stored };
+      setPageVer((v) => v + 1);
       created.current = out.id;
       setPackId(out.id);
       win.setProps({ id: out.id });
@@ -124,7 +128,7 @@ export function QuickAdd(): ReactElement {
       return out.id;
     }
     const baseData = base.current ?? (await repo.getPack(pid))!.data;
-    const { pack, removed, links } = rowsToPack({ ...baseData, title: t || baseData.title, studyStyle: st }, rs);
+    const { pack, removed, links, newHl } = rowsToPack({ ...baseData, title: t || baseData.title, studyStyle: st }, rs);
     if (removed.length) await repo.binCards(pid, removed);
     await repo.putPackData(pid, pack);
     // a green-word change made here must win over an older Card Editor / Document override (else the Document view shows stale words)
@@ -135,7 +139,8 @@ export function QuickAdd(): ReactElement {
     if (t && t !== baseData.title) await repo.updateItem(pid, { name: t });
     base.current = pack;
     // rows that just got a card remember it
-    setRows((cur) => cur.map((r) => (links.has(r.id) && r.cardId !== links.get(r.id) ? { ...r, cardId: links.get(r.id), fresh: false } : r)));
+    setRows((cur) => cur.map((r) => (links.has(r.id) && r.cardId !== links.get(r.id) ? { ...r, cardId: links.get(r.id), fresh: false, ...(newHl.has(r.id) ? { highlights: newHl.get(r.id), origHl: JSON.stringify(newHl.get(r.id)) } : {}) } : r)));
+    if (newHl.size) setPageVer((v) => v + 1);
     setStatus('Saved ✓');
     return pid;
   }, []);
@@ -221,6 +226,7 @@ export function QuickAdd(): ReactElement {
   const fromPage = useRef(false);
   const pageRef = useRef<HTMLDivElement>(null);
   const pageT = useRef<number>();
+  const focusLast = useRef(false); // a blank page starts with the caret in its empty paragraph (not in the lesson title)
   const flushPage = useRef<() => void>(() => undefined); // applies a pending page edit at once (before switching view, saving, studying)
   const onSelect = () => {
     const sp = selectionPhrase();
@@ -344,9 +350,10 @@ export function QuickAdd(): ReactElement {
   };
 
   // ---------- paste screen ----------
-  const createFromPaste = async () => {
-    const rs = parsed.rows;
-    if (!rs.some((r) => r.kind !== 'lesson')) return toast('Paste some notes first.');
+  const createFromPaste = async (blank = false) => {
+    focusLast.current = blank;
+    const rs: QRow[] = blank ? [{ id: rid(), kind: 'lesson', term: '', text: title.trim() || 'Lesson 1', newBlock: true }, { id: rid(), kind: 'p', term: '', text: '', newBlock: true }] : parsed.rows;
+    if (!blank && !rs.some((r) => r.kind !== 'lesson')) return toast('Paste some notes first.');
     const nm = title.trim() || (stripMarkup(rs.find((r) => r.kind === 'lesson')?.text ?? '') || 'My reviewer');
     const st: StudyStyle = parsed.rows.filter((r) => r.kind === 'def').every((r) => !stripMarkup(r.term).trim()) ? 'defonly' : settings.studyStyle === 'defonly' ? 'defonly' : 'termdef';
     setTitle(nm);
@@ -357,13 +364,27 @@ export function QuickAdd(): ReactElement {
     hist.current = { stack: [{ rows: rs, title: nm, style: st }], at: 0 };
     const pid = await save();
     if (pid) {
-      setSel(rs.find((r) => r.kind === 'def')?.id ?? null);
-      toast('Next: select key words and press Hide this. Then Study now.');
+      setSel(latest.current.rows.find((r) => r.kind === 'def')?.id ?? null); // (the rows were rebuilt from the saved pack: pick from those)
+      toast('Next: select words and press Green to hide them. Then Study now.');
     }
   };
 
   // the page HTML is built once per redraw (pageVer): rebuilding it on every keystroke would reset the caret
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!focusLast.current || !el || view !== 'page' || !packId) return; // wait until the pack exists (the page is redrawn once when it is created)
+    const last = el.lastElementChild;
+    if (!last) return;
+    focusLast.current = false;
+    el.focus();
+    const r = document.createRange();
+    r.selectNodeContents(last);
+    r.collapse(true);
+    const s = window.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+  });
   const pageHtml = useMemo(() => rowsToHtml(latest.current.rows), [pageVer, view]);
   const applyPage = () => {
     window.clearTimeout(pageT.current);
@@ -472,7 +493,10 @@ export function QuickAdd(): ReactElement {
             </div>
           </fieldset>
           <div className="row row--end">
-            <button className="btn btn--default" onClick={createFromPaste} data-testid="quick-create">
+            <button className="btn" onClick={() => void createFromPaste(true)} data-testid="quick-blank">
+              Start with a blank page
+            </button>
+            <button className="btn btn--default" onClick={() => void createFromPaste()} data-testid="quick-create">
               Make my reviewer
             </button>
           </div>
@@ -628,6 +652,8 @@ export function QuickAdd(): ReactElement {
       return;
     }
     if (view === 'advanced' || view === 'cards') await reload();
+    // the list always starts with a definition selected, so its preview is never empty
+    if (v === 'list' && !latest.current.rows.some((r) => r.id === sel && r.kind === 'def')) setSel(latest.current.rows.find((r) => r.kind === 'def')?.id ?? null);
     setView(v);
     setPageVer((x) => x + 1);
   };
