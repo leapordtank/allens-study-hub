@@ -67,10 +67,10 @@ describe('highlights', () => {
     const card = { term: 'Katipunan', prompt: 'Lihim na samahan laban sa Espanya.' };
     expect(filterHighlights(['espanya', 'Lihim na samahan', 'Mexico', 'a b c d e', 'Katipunan', 42], card)).toEqual(['espanya', 'Lihim na samahan', 'Katipunan']);
   });
-  it('defaults: pack highlights → term inside the prompt (cloze) → bold phrases of the linked definition → none', () => {
+  it('defaults: pack highlights → term inside the prompt (cloze) → none (bold never counts)', () => {
     expect(defaultHighlights({ term: 'X', prompt: 'Y z', highlights: ['z'] })).toEqual(['z']);
     expect(defaultHighlights({ term: 'Katipunan (KKK)', prompt: 'Ang Katipunan ay lihim.' })).toEqual(['Katipunan']);
-    expect(defaultHighlights({ term: 'Tejeros', prompt: 'Pulong ni Emilio Aguinaldo.' }, 'Pulong ni **Emilio Aguinaldo**.')).toEqual(['Emilio Aguinaldo']);
+    expect(defaultHighlights({ term: 'Tejeros', prompt: 'Pulong ni Emilio Aguinaldo.' }, 'Pulong ni **Emilio Aguinaldo**.')).toEqual([]);
     expect(defaultHighlights({ term: 'Tejeros', prompt: 'Pulong.' })).toEqual([]);
   });
 });

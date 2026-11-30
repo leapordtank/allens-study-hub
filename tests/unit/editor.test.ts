@@ -60,17 +60,15 @@ describe('pasted HTML / text → pack', () => {
 });
 
 describe('make cards, checks, count lists, tsv', () => {
-  it('makes one card per defs row with bold-phrase highlights, never duplicating linked cards', () => {
+  it('makes one card per defs row (bold does not decide green words), never duplicating linked cards', () => {
     const pack: ReviewPack = {
       ...mini,
       lessons: [{ id: 'L1', title: 'T', keyTerms: [], blocks: [{ type: 'defs', items: [{ term: 'Tejeros', def: [{ type: 'p', text: 'Pulong ni **Emilio Aguinaldo**.' }] }, { term: 'Biak', def: [{ type: 'p', text: 'Isang kasunduan.' }] }] }, { type: 'p', text: 'Ang **Katipunan** ay itinatag noong 1892 sa Tondo.' }] }],
       cards: [{ id: 'x', lesson: 'L1', kind: 'D', term: 'Biak', prompt: 'Isang kasunduan.' }],
     };
     const made = makeCards(pack, 'L1');
-    expect(made.map((c) => [c.term, c.highlights])).toEqual([['Tejeros', ['Emilio Aguinaldo']]]);
-    const withCloze = makeCards(pack, 'L1', { cloze: true });
-    expect(withCloze.map((c) => c.term)).toEqual(['Tejeros', 'Katipunan']);
-    expect(withCloze[1].highlights).toEqual(['Katipunan']);
+    expect(made.map((c) => [c.term, c.highlights])).toEqual([['Tejeros', undefined]]); // bold **Emilio Aguinaldo** is formatting, not a green word
+    expect(makeCards(pack, 'L1', { cloze: true }).map((c) => c.term)).toEqual(['Tejeros', 'Katipunan']);
   });
   it('checks find missing cards, visible answers, Q without ?, few cards, no key terms, stray highlights', () => {
     const pack: ReviewPack = {
@@ -142,7 +140,7 @@ describe('docx export', () => {
     // every defs row comes back as a D card
     expect(pack.cards.map((c) => c.term)).toEqual(expect.arrayContaining(['Katipunan (KKK)', 'Tejeros Convention (1897)', 'Tanaga']));
   });
-  it('green words are written as bold and come back as green words', async () => {
+  it('green words are written as bold (formatting only); they do not come back as green words', async () => {
     const p = JSON.parse(JSON.stringify(mini)) as typeof mini;
     const c = p.cards.find((x) => x.term.startsWith('Katipunan'))!;
     c.highlights = ['Espanya'];
@@ -150,9 +148,7 @@ describe('docx export', () => {
     const defs = pack.lessons[0].blocks.find((b) => b.type === 'defs') as Extract<Block, { type: 'defs' }>;
     const text = JSON.stringify(defs.items[0].def);
     expect(text).toContain('**Espanya**');
-    // and they are saved as the card's green words (the term first), so every screen shows them
-    const card = pack.cards.find((x) => x.term.startsWith('Katipunan'))!;
-    expect(card.highlights).toEqual(expect.arrayContaining(['Katipunan', 'Espanya']));
-    expect(card.highlights![0]).toBe('Katipunan');
+    // bold decides nothing: the imported card has no green words until he highlights some
+    expect(pack.cards.find((x) => x.term.startsWith('Katipunan'))!.highlights).toBeUndefined();
   });
 });

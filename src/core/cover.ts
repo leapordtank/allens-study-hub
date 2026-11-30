@@ -2,7 +2,7 @@
 // Pure functions, shared by the Reviewer (rendering) and the toolbar counters / tests.
 import type { Block, Card, CoverSide, Lesson } from '../types';
 import { stripMarkup } from './markup';
-import { autoPicks, answerVariants, boldWordsIn, findSpans } from './highlights';
+import { autoPicks, answerVariants, findSpans } from './highlights';
 import { headingCount, lessonDefs } from './blocks';
 
 export type CoverLevel = 0 | 1 | 2 | 3; // 0 = no key-word chips (only explicit blanks), 1..3 as in the app
@@ -56,7 +56,7 @@ export function segmentText(markup: string, o: TextOpts): Seg[] {
   const sents = sentences(plain);
   if (o.level === 3) spans = sents;
   else if (o.level >= 1) {
-    const keys = [...boldWordsIn(markup), ...(o.extra ?? [])];
+    const keys = o.extra ?? []; // green words only; bold is just formatting
     for (const k of keys) spans.push(...findSpans(plain, k));
     if (o.level === 2) {
       // sentences with no bold or green word: hide up to 3 auto-picked key words

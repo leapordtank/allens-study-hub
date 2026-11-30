@@ -81,6 +81,10 @@ Sources read 2026-11-30: Gizmo Magic Import options (help.gizmo.ai/en/articles/1
 - **Exact wording:** nothing is paraphrased (there is no AI); text stays as typed or pasted, like Gizmo's "Preserve exact wording".
 - **Not adopted:** AI card generation and target card counts (no server or AI by design). The generation-effect research supports making cards yourself, which is what the Page view makes quick; it does not promise a size of benefit, so none is claimed.
 
+## Bold is not a green word
+
+Bold is formatting only. It no longer decides green words anywhere: not at Word import, not as a Learn default, not in Cover (Level 1 hides green words only), not in Make cards. Green words come from words he highlights (Quick Add, Document view, Card Editor) or from the pack's `highlights`. The term inside its own definition (cloze) and auto-picked key words (flagged "auto-picked, edit?") remain the only automatic fallbacks. Earlier notes in this file that say bold phrases become green words are superseded by this.
+
 ## Accessibility and colours
 
 - **Inactive title bar** starts at `#6E6E6E` instead of `#808080`, so its white text reaches 4.5:1.

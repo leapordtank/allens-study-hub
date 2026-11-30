@@ -7,8 +7,8 @@ const hidden = (m: string, o: Parameters<typeof segmentText>[1]) => segmentText(
 const visible = (m: string, o: Parameters<typeof segmentText>[1]) => segmentText(m, o).filter((s) => !s.hide).map((s) => s.text).join('');
 
 describe('segmentText', () => {
-  it('level 1 hides every bold phrase and every extra green word', () => {
-    expect(hidden('Ang **Katipunan** ay itinatag noong **1892** ni Bonifacio.', { level: 1 })).toEqual(['Katipunan', '1892']);
+  it('level 1 hides the green words only; bold is just formatting', () => {
+    expect(hidden('Ang **Katipunan** ay itinatag noong **1892** ni Bonifacio.', { level: 1 })).toEqual([]);
     expect(hidden('Ang Katipunan ay lihim na samahan.', { level: 1, extra: ['lihim na samahan'] })).toEqual(['lihim na samahan']);
   });
   it('level 1 leaves a paragraph with no bold untouched; level 2 picks key words for it', () => {

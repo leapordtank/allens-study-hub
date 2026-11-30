@@ -3,7 +3,6 @@ import JSZip from 'jszip';
 import type { Block, Card, Lesson, ReviewPack } from '../types';
 import { cardId, slugify } from '../core/ids';
 import { stripMarkup } from '../core/markup';
-import { boldWordsIn, filterHighlights } from '../core/highlights';
 
 type El = Element;
 
@@ -298,13 +297,7 @@ function convertTable(tbl: El, ctx: Ctx, cards: Card[], lessonId: () => string):
       const term = r[0].paras.map((p) => stripMarkup(p.markup)).join(' ').trim();
       const def = cellBlocks(r[1], ctx);
       const prompt = r[1].paras.map((p) => p.text).filter(Boolean).join(' ').trim();
-      if (term && prompt) {
-        // his Word habit: the term and the sub-terms are bold, so they are the green words (the term first)
-        const bold = boldWordsIn(r[1].paras.map((p) => p.markup).join(' '));
-        const bare = term.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-        const highlights = filterHighlights([bare || term, ...bold], { term, prompt });
-        cards.push({ id: cardId('D', term, prompt), lesson: lessonId(), kind: 'D', term, prompt, ...(highlights.length ? { highlights } : {}) });
-      }
+      if (term && prompt) cards.push({ id: cardId('D', term, prompt), lesson: lessonId(), kind: 'D', term, prompt });
       return { term, def };
     });
     return [{ type: 'defs', items }];

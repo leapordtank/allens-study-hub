@@ -415,6 +415,7 @@ test('Cover: Type to reveal is off by default; when on, typing the word reveals 
   const doc = await openDoc(page, pack.title);
   await doc.getByTestId('cover-mode').click();
   await expect(doc.getByTestId('cover-type')).not.toBeChecked();
+  await doc.getByTestId('cover-level').selectOption('3'); // this pack has no green words yet: level 3 hides sentences
   await expect(doc.locator('button.chip').first()).toBeVisible();
   await doc.getByTestId('cover-type').click(); // the setting saves asynchronously
   await expect(doc.getByTestId('cover-type')).toBeChecked();

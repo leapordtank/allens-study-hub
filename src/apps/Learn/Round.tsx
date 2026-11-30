@@ -30,7 +30,7 @@ import {
   orderingSources,
   type Question,
 } from '../../core/questions';
-import { autoPicks, blankAll, boldWordsIn, chooseBlank, defaultHighlights } from '../../core/highlights';
+import { autoPicks, blankAll, chooseBlank, defaultHighlights } from '../../core/highlights';
 import {
   blankHints,
   blankPassageText,
@@ -227,7 +227,7 @@ export function RoundRunner({
     (c: Card): { hl: string[]; auto: boolean } => {
       const own = edits.current.get(c.id) ?? defaultHighlights(c, defMarkup.get(c.id));
       if (own.length) return { hl: own, auto: false };
-      return { hl: autoPicks(c, boldWordsIn(defMarkup.get(c.id) ?? '')).slice(0, 3), auto: true };
+      return { hl: autoPicks(c, []).slice(0, 3), auto: true };
     },
     [defMarkup],
   );

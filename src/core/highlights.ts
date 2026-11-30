@@ -241,6 +241,6 @@ export function defaultHighlights(card: Pick<Card, 'term' | 'prompt' | 'highligh
   if (own.length) return own;
   const term = stripMarkup(card.term);
   if (term && containsPhrase(stripMarkup(card.prompt), term.replace(/\([^)]*\)/g, ' ').trim() || term)) return [term.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()];
-  if (linkedDefMarkup) return filterHighlights(boldWordsIn(linkedDefMarkup), card);
+  void linkedDefMarkup; // bold is formatting only: it never decides what is a green word
   return [];
 }

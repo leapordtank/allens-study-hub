@@ -53,7 +53,7 @@ const TOPICS: [string, string][] = [
   ['Quick Add', 'Paste, check the list, select words and press Hide this (or the H key). Tap a green word to remove it. Study now saves and starts Learn. More (the three dots) has Undo, Paste more notes, Coverage and Pack Studio.'],
   ['Pack Studio', 'Click a block to edit it. Select words in a definition and press Marker to make them green words. The Learn / Blurt / Cover boxes choose where a block is used. Checks lists things to fix.'],
   ['Blurt', 'Write everything you remember about a lesson, then see what you missed. Missed facts become due today.'],
-  ['Cover', 'Open a document and press Cover: key words hide behind small chips. Say each one, then tap to check. Cover side, level and Reveal all are in the bar above the page.'],
+  ['Cover', 'Open a document and press Cover: green words hide behind small chips. Say each one, then tap to check. Cover side, level and Reveal all are in the bar above the page.'],
   ['Timer', 'Research 24/6 is the default. Flowtime lets you choose when to break. The timer keeps running even if you close the app.'],
   ['Phone and laptop', 'Backup & Sync → Export progress only on one device; Import that file on the other.'],
   ['Keyboard (laptop)', 'Enter / Space continue · 1–4 pick an option · F focus mode in Learn · Ctrl+. focus mode anywhere · F2 rename · Del delete · Ctrl+Z / Ctrl+Y undo / redo in Pack Studio · Ctrl+W close window.'],

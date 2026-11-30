@@ -3,7 +3,7 @@ import type { Block, Card, Lesson, ReviewPack } from '../types';
 import { cardId, slugify } from '../core/ids';
 import { blocksText, headingCount, linkCard } from '../core/blocks';
 import { stripMarkup } from '../core/markup';
-import { blankAll, boldWordsIn, defaultHighlights, filterHighlights, containsPhrase } from '../core/highlights';
+import { blankAll, boldWordsIn, defaultHighlights, containsPhrase } from '../core/highlights';
 import { normalize } from '../core/normalize';
 import { domRuns, runsToMarkup } from './markupHtml';
 import { promptFor } from '../core/questions';
@@ -142,11 +142,7 @@ export function textToPack(text: string, title = 'Pasted reviewer'): { pack: Rev
 
 // ---------- make cards ----------
 
-function defMarkup(def: Block[]): string {
-  return def.map((b) => ('text' in b && typeof b.text === 'string' ? b.text : '')).join(' ');
-}
-
-/** One D card per defs row (prompt = definition text, highlights = its bold phrases, else the term),
+/** One D card per defs row (prompt = definition text, highlights = the term when it appears in the prompt),
  *  plus, on request, cloze cards from bold phrases in paragraphs. Never duplicates linked cards. */
 export function makeCards(pack: ReviewPack, lessonId: string, opts: { cloze?: boolean } = {}): Card[] {
   const lesson = pack.lessons.find((l) => l.id === lessonId);
@@ -163,8 +159,7 @@ export function makeCards(pack: ReviewPack, lessonId: string, opts: { cloze?: bo
           if (!term || !prompt) continue;
           if (linkCard(term, prompt, existing)) continue; // already has a card
           const c: Card = { id: cardId('D', term, prompt), lesson: lessonId, kind: 'D', term, prompt };
-          const bold = filterHighlights(boldWordsIn(defMarkup(it.def)), c);
-          c.highlights = bold.length ? bold : defaultHighlights(c);
+          c.highlights = defaultHighlights(c); // green words come from what he highlights, never from bold
           if (!c.highlights.length) delete c.highlights;
           if (!have(c)) out.push(c);
         }
