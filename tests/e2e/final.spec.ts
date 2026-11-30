@@ -369,3 +369,60 @@ test('Card Editor feed: click one word to highlight it; star a card and Study st
   await ed.getByTestId('study-starred').click();
   await expect(win(page, 'learn').getByTestId('question')).toBeVisible();
 });
+
+
+test('a green word made in Quick Add shows in the Document view (an older Document highlight must not hide it)', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
+  const doc = win(page, 'document');
+  const pick = (root: ReturnType<typeof win>, sel: string, a0: number, b0: number, fire: string) =>
+    root.locator(sel).first().evaluate(
+      (el, [x, y, f0]) => {
+        const n = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
+        const r = document.createRange();
+        r.setStart(n, x as number);
+        r.setEnd(n, y as number);
+        const s = window.getSelection()!;
+        s.removeAllRanges();
+        s.addRange(r);
+        el.closest(f0 as string)!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      },
+      [a0, b0, fire] as [number, number, string],
+    );
+  // 1) a word made green in the Document view (saved as an override)
+  await pick(doc, '.rv-def__def', 0, 5, '.page-scroll');
+  await doc.getByTestId('doc-hide').click();
+  await expect(doc.locator('mark.hl').first()).toBeVisible();
+  // 2) Quick Add shows the same green word (it used to ignore overrides)
+  await doc.getByTestId('doc-edit').click();
+  const q = win(page, 'quickadd');
+  await q.getByTestId('view-toggle').click();
+  const word = (await doc.locator('mark.hl').first().innerText()).toLowerCase();
+  await expect(q.locator('mark.hl').first()).toHaveText(new RegExp(word, 'i'));
+  // 3) removing it in Quick Add removes it in the Document view too
+  await q.locator('mark.hl').first().click();
+  await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
+  await expect(doc.locator('mark.hl')).toHaveCount(0);
+});
+
+test('Cover: Type to reveal is off by default; when on, typing the word reveals it', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  const doc = await openDoc(page, pack.title);
+  await doc.getByTestId('cover-mode').click();
+  await expect(doc.getByTestId('cover-type')).not.toBeChecked();
+  await expect(doc.locator('button.chip').first()).toBeVisible();
+  await doc.getByTestId('cover-type').click(); // the setting saves asynchronously
+  await expect(doc.getByTestId('cover-type')).toBeChecked();
+  const box = doc.locator('input.chip-input').first();
+  await expect(box).toBeVisible();
+  const total = await doc.locator('input.chip-input').count();
+  await box.fill('zzzz');
+  await expect(doc.locator('input.chip-input')).toHaveCount(total); // wrong word: still hidden
+  await doc.getByTestId('reveal-all').click();
+  await expect(doc.locator('input.chip-input')).toHaveCount(0);
+});

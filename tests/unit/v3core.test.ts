@@ -176,3 +176,13 @@ describe('study style "both"', () => {
   });
 });
 
+
+describe('Cover: type to reveal', () => {
+  it('is off by default and a typo-tolerant answer reveals', async () => {
+    const { DEFAULT_SETTINGS } = await import('../../src/types');
+    const { gradeShort } = await import('../../src/core/grade');
+    expect(DEFAULT_SETTINGS.coverType).toBe(false);
+    expect(gradeShort('katipunan', { term: 'Katipunan' }).correct).toBe(true);
+    expect(gradeShort('kalayaan', { term: 'Katipunan' }).correct).toBe(false);
+  });
+});

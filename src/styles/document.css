@@ -702,6 +702,14 @@ mark.find.is-current {
   cursor: pointer;
   border-radius: 0;
 }
+.chip-input {
+  font: inherit;
+  text-align: center;
+  min-width: 3ch;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+}
 .chip__txt {
   color: transparent;
   user-select: none;
@@ -889,4 +897,42 @@ mark.find.is-current {
 }
 .feedword:hover {
   background: var(--green-bg);
+}
+
+/* ---------- Word-style page ---------- */
+.write-wrap {
+  min-height: 0;
+}
+.write-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--face);
+  font-family: var(--chrome-font);
+  font-size: var(--chrome-size);
+}
+.write-page {
+  min-height: 60vh;
+  outline: none;
+  padding-bottom: 2em;
+}
+.write-page h2 {
+  font-size: 1.25em;
+  border-bottom: 1.5px solid var(--doc-text);
+  margin: 1em 0 0.4em;
+}
+.write-page h3 {
+  font-size: 1.05em;
+  margin: 0.8em 0 0.3em;
+}
+.write-keep {
+  padding: 0.4em;
+  margin: 0.4em 0;
+  background: var(--cover-bg);
+  color: var(--cover-text);
+  border: 1px dashed var(--cover-text);
 }

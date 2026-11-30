@@ -176,14 +176,15 @@ export function DocumentViewer(): ReactElement {
     const r = s.getRangeAt(0).getBoundingClientRect();
     setBubble({ x: r.left + r.width / 2, y: r.top });
   };
-  const nextChip = (): HTMLElement | null => scroller.current?.querySelector<HTMLElement>('button.chip, button.cover') ?? null;
+  const nextChip = (): HTMLElement | null => scroller.current?.querySelector<HTMLElement>('button.chip, input.chip-input, button.cover') ?? null;
   const onKey = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (cover && (e.key === ' ' || e.key === 'Enter') && !e.ctrlKey && !['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].includes(t.tagName) && t.getAttribute('role') !== 'button') {
       const c = nextChip();
       if (c) {
         e.preventDefault();
-        c.click();
+        if (c instanceof HTMLInputElement) c.focus();
+        else c.click();
         return;
       }
     }
@@ -314,6 +315,9 @@ export function DocumentViewer(): ReactElement {
               <option value={2}>2 · Key words + auto</option>
               <option value={3}>3 · Everything</option>
             </select>
+          </label>
+          <label className="check" title="Type the hidden word to reveal it, instead of tapping">
+            <input type="checkbox" checked={settings.coverType} onChange={(e) => void repo.setSetting('coverType', e.target.checked)} data-testid="cover-type" /> Type to reveal
           </label>
           <button className="btn btn--small" onClick={() => setRevealAll(true)} data-testid="reveal-all">
             Reveal all

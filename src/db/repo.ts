@@ -239,7 +239,7 @@ function applyEdits(data: ReviewPack, edits: CardEdit[]): ReviewPack {
     cards: data.cards.map((c) => {
       const e = by.get(c.id);
       if (!e) return c;
-      return { ...c, ...(e.term !== undefined ? { term: e.term } : {}), ...(e.prompt !== undefined ? { prompt: e.prompt } : {}), ...(e.alts !== undefined ? { alts: e.alts } : {}) };
+      return { ...c, ...(e.term !== undefined ? { term: e.term } : {}), ...(e.prompt !== undefined ? { prompt: e.prompt } : {}), ...(e.alts !== undefined ? { alts: e.alts } : {}), ...(e.highlights?.length ? { highlights: e.highlights } : {}) };
     }),
   };
 }

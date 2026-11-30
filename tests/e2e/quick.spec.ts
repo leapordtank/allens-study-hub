@@ -13,6 +13,7 @@ test('Quick Add: paste, hide a word, Study now → a definition question with a 
   await expect(q.getByTestId('quick-summary')).toContainText('3 definitions');
   await expect(q.getByTestId('quick-summary')).toContainText('1 lesson');
   await q.getByTestId('quick-create').click(); // 3
+  await q.getByTestId('view-toggle').click(); // the list view (the Word-style page is the default)
   await expect(q.getByTestId('quick-list')).toBeVisible();
   await expect(q.getByTestId('qrow-def')).toHaveCount(3);
   // select the word "1892" with the keyboard-free API, then press the bubble
@@ -54,10 +55,33 @@ test('Quick Add: screenshots of the editor', async ({ page }) => {
   await page.screenshot({ path: `test-results/screens/${test.info().project.name}-16-quick-paste.png` });
   await q.getByTestId('quick-paste').fill(NOTES);
   await q.getByTestId('quick-create').click();
+  await q.getByTestId('view-toggle').click();
   await expect(q.getByTestId('quick-list')).toBeVisible();
   await q.getByTestId('qrow-def').first().click();
   await expect(q.getByTestId('quick-toolbar-ok').or(q.getByTestId('quick-study'))).toBeVisible();
   await expect(q.getByTestId('quick-study')).toBeInViewport();
   await noHorizontalScroll(page);
   await page.screenshot({ path: `test-results/screens/${test.info().project.name}-17-quick-edit.png` });
+});
+
+test('Word-style page: type a definition, add a green word, Study now', async ({ page }) => {
+  test.skip(isPhone(page), 'typing in the page is checked on laptop');
+  await boot(page);
+  await studyMenu(page, 'Quick Add');
+  const q = win(page, 'quickadd');
+  await q.getByTestId('quick-paste').fill(NOTES);
+  await q.getByTestId('quick-create').click();
+  const ed = q.getByTestId('write-editor');
+  await expect(ed).toBeVisible();
+  await expect(ed.locator('p b').first()).toHaveText('Katipunan');
+  await ed.evaluate((el) => {
+    const p = document.createElement('p');
+    p.innerHTML = '<b>Dalit</b> – tulang pumupuri sa Diyos at <mark class="hl">kabanalan</mark>';
+    el.appendChild(p);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
+  await q.getByTestId('view-toggle').click();
+  await expect(q.getByTestId('qrow-def')).toHaveCount(4);
+  await expect(q.locator('mark.hl').first()).toHaveText('kabanalan');
 });

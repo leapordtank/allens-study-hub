@@ -5,6 +5,7 @@ import { Markup } from './Markup';
 import { segmentText, defTextOpts, type CoverLevel, type TextOpts } from '../../core/cover';
 import { stripMarkup } from '../../core/markup';
 import { highlightSegments } from '../../core/highlights';
+import { gradeShort } from '../../core/grade';
 import { headingCount, lessonDefs, type DefItemRef } from '../../core/blocks';
 import { open } from '../../os/wm';
 import { useSettings } from './hooks';
@@ -27,6 +28,7 @@ interface Ctx {
   cards: Card[];
   greensOf: (c: Card) => string[];
   indentDefs: boolean;
+  typeReveal: boolean;
   /** inside a definition: how its text is covered (undefined = the page default; null = shown as it is) */
   defOpts?: TextOpts | null;
   /** green words of the card of the definition being shown: always drawn in green */
@@ -63,7 +65,7 @@ function Img({ id, width, alt, onSize }: { id: string; width?: number; alt?: str
 
 /** A hidden word: same width as the word, tap to reveal; a revealed one can be tapped to cover it again. */
 function Chip({ k, text }: { k: string; text: string }): ReactElement {
-  const { revealed, reveal, uncover, revealAll } = useRC();
+  const { revealed, reveal, uncover, revealAll, typeReveal } = useRC();
   const open = revealAll || revealed.has(k);
   if (open)
     return (
@@ -78,6 +80,20 @@ function Chip({ k, text }: { k: string; text: string }): ReactElement {
       >
         {text}
       </span>
+    );
+  if (typeReveal)
+    return (
+      <input
+        className="chip chip-input"
+        data-chip={k}
+        size={Math.max(3, text.length)}
+        aria-label="Type the hidden word to reveal it (Enter on an empty box shows it)"
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        onChange={(e) => gradeShort(e.target.value, { term: text }).correct && reveal(k)}
+        onKeyDown={(e) => e.key === 'Enter' && !e.currentTarget.value && reveal(k)}
+      />
     );
   return (
     <button className="chip" aria-label="Hidden word, tap to reveal" data-chip={k} onClick={() => reveal(k)}>
@@ -436,6 +452,7 @@ export function Reviewer({ pack, lessons, cover = false, marks = {}, onMark, rev
     cards: pack.cards as Card[],
     greensOf: greensOf ?? ((c) => c.highlights ?? []),
     indentDefs: useSettings().indentDefs,
+    typeReveal: useSettings().coverType,
     defRefs,
     marks,
     onMark: (ref, got) => {

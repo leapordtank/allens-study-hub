@@ -214,6 +214,8 @@ export interface Settings {
   mcMulti: boolean;
   /** Document view: indent definition rows that follow a heading */
   indentDefs: boolean;
+  /** Cover: type the hidden word to reveal it instead of tapping the chip */
+  coverType: boolean;
   /** global default for packs without their own setting */
   studyStyle: StudyStyle;
   /** "Keep it simple": hides coins, shop, hearts, quests, ghost race, trophies, levels */
@@ -255,6 +257,7 @@ export const DEFAULT_SETTINGS: Settings = {
   typeOneBox: true,
   mcMulti: true,
   indentDefs: false,
+  coverType: false,
   studyStyle: 'termdef',
   simple: true,
   cover: {},

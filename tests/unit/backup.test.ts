@@ -314,3 +314,14 @@ describe('carryCardId (Pack Studio renames a card)', () => {
     expect((await db.cardStates.get([pack.id, b]))!.box).toBe(6);
   });
 });
+
+describe('card edits reach every screen', () => {
+  it('green words saved as an edit show on the card that Quick Add / Learn read', async () => {
+    await repo.wipeAll();
+    await repo.savePack(pack);
+    const c = pack.cards[0];
+    await repo.editCard(pack.id, c.id, { highlights: ['Espanya'] });
+    const got = (await repo.getPack(pack.id))!.data.cards.find((x) => x.id === c.id)!;
+    expect(got.highlights).toEqual(['Espanya']);
+  });
+});

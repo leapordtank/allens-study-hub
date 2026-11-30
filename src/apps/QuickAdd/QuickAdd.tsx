@@ -14,6 +14,7 @@ import { buildPassage, chooseBlanks } from '../../core/defcards';
 import { defTextOpts, segmentText } from '../../core/cover';
 import { stripMarkup } from '../../core/markup';
 import { normalize } from '../../core/normalize';
+import { htmlToRows, rowsToHtml, toggleMarkSelection } from '../../editor/writeDoc';
 import { describeReport, listCounts, newPackFromRows, packToRows, parseNotes, rid, rowsToPack, validateRows, type QRow, type RowKind } from '../../editor/quick';
 
 interface Snap {
@@ -77,6 +78,8 @@ export function QuickAdd(): ReactElement {
       base.current = JSON.parse(JSON.stringify(p.data));
       const r = packToRows(p.data);
       setRows(r);
+      latest.current = { ...latest.current, rows: r };
+      setPageVer((v) => v + 1);
       setTitle(p.data.title);
       setStyle(p.data.studyStyle ?? (p.data.cards.length && p.data.cards.every((c) => !stripMarkup(c.term).trim()) ? 'defonly' : settings.studyStyle));
       hist.current = { stack: [{ rows: r, title: p.data.title, style: p.data.studyStyle ?? 'termdef' }], at: 0 };
@@ -88,6 +91,7 @@ export function QuickAdd(): ReactElement {
 
   // ---------- save ----------
   const save = useCallback(async (): Promise<string | undefined> => {
+    flushPage.current();
     window.clearTimeout(timer.current);
     timer.current = undefined;
     const { rows: rs, title: t, style: st, packId: pid } = latest.current;
@@ -107,6 +111,11 @@ export function QuickAdd(): ReactElement {
     const { pack, removed, links } = rowsToPack({ ...baseData, title: t || baseData.title, studyStyle: st }, rs);
     if (removed.length) await repo.binCards(pid, removed);
     await repo.putPackData(pid, pack);
+    // a green-word change made here must win over an older Card Editor / Document override (else the Document view shows stale words)
+    for (const c of pack.cards) {
+      const was = baseData.cards.find((x) => x.id === c.id);
+      if (JSON.stringify(was?.highlights ?? []) !== JSON.stringify(c.highlights ?? [])) await repo.editCard(pid, c.id, { highlights: undefined });
+    }
     if (t && t !== baseData.title) await repo.updateItem(pid, { name: t });
     base.current = pack;
     // rows that just got a card remember it
@@ -133,6 +142,7 @@ export function QuickAdd(): ReactElement {
     if (next.title !== undefined) setTitle(snap.title);
     if (next.style) setStyle(snap.style);
     latest.current = { ...cur, ...snap };
+    if (next.rows && !fromPage.current) setPageVer((v) => v + 1); // the page is redrawn only for changes made elsewhere
     if (record) {
       const h = hist.current;
       h.stack = [...h.stack.slice(0, h.at + 1), snap].slice(-100);
@@ -183,6 +193,13 @@ export function QuickAdd(): ReactElement {
   const [pasteMore, setPasteMore] = useState(false);
   const [more2, setMore2] = useState('');
   const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
+  // Word-style page (default) or the list of lines
+  const [view, setView] = useState<'page' | 'list'>('page');
+  const [pageVer, setPageVer] = useState(0);
+  const fromPage = useRef(false);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const pageT = useRef<number>();
+  const flushPage = useRef<() => void>(() => undefined); // applies a pending page edit at once (before switching view, saving, studying)
   const onSelect = () => {
     const sp = selectionPhrase();
     if (!sp) return setBubble(null);
@@ -302,6 +319,7 @@ export function QuickAdd(): ReactElement {
     setTitle(nm);
     setStyle(st);
     setRows(rs);
+    setPageVer((v) => v + 1);
     latest.current = { rows: rs, title: nm, style: st, packId: undefined };
     hist.current = { stack: [{ rows: rs, title: nm, style: st }], at: 0 };
     const pid = await save();
@@ -311,6 +329,32 @@ export function QuickAdd(): ReactElement {
     }
   };
 
+  // the page HTML is built once per redraw (pageVer): rebuilding it on every keystroke would reset the caret
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pageHtml = useMemo(() => rowsToHtml(latest.current.rows), [pageVer, view]);
+  const applyPage = () => {
+    window.clearTimeout(pageT.current);
+    pageT.current = undefined;
+    if (!pageRef.current) return;
+    fromPage.current = true;
+    commit({ rows: htmlToRows(pageRef.current, latest.current.rows) });
+    fromPage.current = false;
+  };
+  flushPage.current = () => pageT.current && applyPage();
+  const onPageInput = () => {
+    window.clearTimeout(pageT.current);
+    pageT.current = window.setTimeout(applyPage, 500);
+  };
+  const fmt = (cmd: string, arg?: string) => {
+    pageRef.current?.focus();
+    document.execCommand(cmd, false, arg);
+    onPageInput();
+  };
+  const tb = (label: string, aria: string, run: () => void, extra?: string) => (
+    <button key={aria} className="btn btn--small" aria-label={aria} title={aria} data-testid={extra} onMouseDown={(e) => (e.preventDefault(), run())}>
+      {label}
+    </button>
+  );
   const defs = rows.filter((r) => r.kind === 'def');
   const problems = useMemo(() => validateRows(rows, style), [rows, style]);
   const selRow = rows.find((r) => r.id === sel && r.kind === 'def');
@@ -469,6 +513,54 @@ export function QuickAdd(): ReactElement {
     </div>
   );
 
+  const pageView = (
+    <div className="page-scroll write-wrap" data-testid="write-page">
+      <div className="write-bar" role="toolbar" aria-label="Formatting">
+        {tb('B', 'Bold (select a term)', () => fmt('bold'))}
+        {tb('I', 'Italic', () => fmt('italic'))}
+        {tb('U', 'Underline', () => fmt('underline'))}
+        {tb('Lesson', 'Lesson title', () => fmt('formatBlock', 'h2'))}
+        {tb('Heading', 'Heading', () => fmt('formatBlock', 'h3'))}
+        {tb('• List', 'Bullet list', () => fmt('insertUnorderedList'))}
+        {tb('Green', 'Green word (hide it in Learn and Cover). Alt+H', () => toggleMarkSelection(pageRef.current!) && onPageInput(), 'write-green')}
+      </div>
+      <div className="page-inner rv" style={{ maxWidth: 'none' }}>
+        <div
+          key={pageVer}
+          ref={pageRef}
+          className="write-page"
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Your reviewer"
+          spellCheck={false}
+          data-testid="write-editor"
+          onInput={onPageInput}
+          onKeyDown={(e) => {
+            if (e.altKey && e.key.toLowerCase() === 'h') {
+              e.preventDefault();
+              toggleMarkSelection(pageRef.current!) && onPageInput();
+            }
+          }}
+          onPaste={(e) => {
+            // paste from Word / Docs: keep headings, bold, lists; strip the rest
+            const html = e.clipboardData.getData('text/html');
+            if (!html) return;
+            e.preventDefault();
+            const { rows: pr } = parseNotes({ html });
+            document.execCommand('insertHTML', false, rowsToHtml(pr.filter((r) => !(r.kind === 'lesson' && r.text === 'Lesson 1' && pr.length > 1))));
+            onPageInput();
+          }}
+          dangerouslySetInnerHTML={{ __html: pageHtml }}
+        />
+        <p className="muted" style={{ fontSize: '0.85em' }}>
+          Type <b>Term</b> – meaning, or just a paragraph. Select words and press <b>Green</b> to hide them in Learn and Cover.
+        </p>
+      </div>
+    </div>
+  );
+
   const more = (el: HTMLElement) =>
     menuFromElement(
       el,
@@ -508,6 +600,9 @@ export function QuickAdd(): ReactElement {
             </button>
           </>
         )}
+        <button className="btn btn--small" aria-pressed={view === 'page'} onClick={() => (flushPage.current(), setView(view === 'page' ? 'list' : 'page'), setPageVer((v) => v + 1))} data-testid="view-toggle" title="Switch between the page and the list of lines">
+          {view === 'page' ? 'List view' : 'Page view'}
+        </button>
         <button className="btn btn--small" onClick={(e) => more(e.currentTarget)} aria-label="More actions" data-testid="quick-more">
           ⋯
         </button>
@@ -571,8 +666,8 @@ export function QuickAdd(): ReactElement {
         </div>
       )}
       <div className={`quick-body${phone ? ' is-phone' : ''}`}>
-        {list}
-        {!phone && <div className="quick-side">{preview ?? <p className="muted">Click a definition to see how it looks in Learn and Cover.</p>}</div>}
+        {view === 'page' ? pageView : list}
+        {view === 'list' && !phone && <div className="quick-side">{preview ?? <p className="muted">Click a definition to see how it looks in Learn and Cover.</p>}</div>}
       </div>
       {phone && preview && (
         <details className="quick-phone-preview">
