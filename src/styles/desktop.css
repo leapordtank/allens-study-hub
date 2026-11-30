@@ -75,6 +75,10 @@
   box-shadow: inset 0 1px var(--light), inset 0 2px var(--highlight);
 }
 .startbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
   min-width: 0;
   font-weight: bold;
   height: calc(var(--taskbar-h) - 6px);
@@ -218,13 +222,6 @@
 }
 :root[data-taskbar='auto'] .desktop {
   bottom: 3px;
-}
-
-.startbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
 }
 .startbtn__ver {
   font-weight: normal;
