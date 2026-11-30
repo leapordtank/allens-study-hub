@@ -55,7 +55,7 @@ export async function minimizeAll(page: Page): Promise<void> {
 
 /** Study menu → item. */
 export async function studyMenu(page: Page, label: string): Promise<void> {
-  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  await page.locator('.startbtn').click();
   await page.getByRole('menu', { name: 'Study menu' }).getByRole('menuitem', { name: label, exact: true }).click();
 }
 

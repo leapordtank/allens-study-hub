@@ -76,7 +76,9 @@ function StudyButton(): ReactElement {
       aria-haspopup="menu"
       onClick={show}
     >
-      <Icon name="study" /> Study
+      <Icon name="study" />
+      <span className="startbtn__name">Allen&apos;s Study Hub</span>{" "}
+      <span className="startbtn__ver">v{__APP_VERSION__}</span>
     </button>
   );
 }

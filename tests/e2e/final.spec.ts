@@ -216,7 +216,7 @@ test('Document zoom: 60 %, 100 % and 200 % screenshots, nothing overflows', asyn
 test('Keep it simple: six desktop icons, no shop / trophies / hearts; turning it off brings them back', async ({ page }) => {
   await boot(page);
   await importFiles(page, [MINI]);
-  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  await page.locator('.startbtn').click();
   const menu = page.getByRole('menu', { name: 'Study menu' });
   await expect(menu.getByRole('menuitem', { name: 'Shop' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: 'Trophies' })).toHaveCount(0);
@@ -224,7 +224,7 @@ test('Keep it simple: six desktop icons, no shop / trophies / hearts; turning it
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('tray-hearts')).toHaveCount(0);
   await fullMode(page);
-  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  await page.locator('.startbtn').click();
   await expect(page.getByRole('menu', { name: 'Study menu' }).getByRole('menuitem', { name: 'Shop' })).toBeVisible();
   await page.keyboard.press('Escape');
   // the tray hides the heart count on narrow phones; the Shop item above is the check there
@@ -256,11 +256,24 @@ test('Study menu: opens from the button and from the Windows / Meta key, and sho
   test.skip(isPhone(page), 'keyboard shortcut is for laptops');
   await boot(page);
   const menu = page.getByRole('menu', { name: 'Study menu' });
-  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  await page.locator('.startbtn').click();
   await expect(menu).toBeVisible();
   await expect(menu).toContainText(/Study Hub v\d+\.\d+\.\d+/);
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await page.keyboard.press('Meta');
   await expect(menu).toBeVisible();
+});
+
+test('the Study button shows the name and version, and its menu opens at full height', async ({ page }) => {
+  await boot(page);
+  await expect(page.locator('.startbtn')).toContainText(/Study/);
+  await expect(page.locator('.startbtn')).toContainText(/v\d+\.\d+/);
+  if (!isPhone(page)) await expect(page.locator('.startbtn')).toContainText("Allen's Study Hub");
+  await page.locator('.startbtn').click();
+  const menu = page.getByRole('menu', { name: 'Study menu' });
+  await expect(menu).toBeVisible();
+  const h = (await menu.boundingBox())!.height;
+  expect(h, 'the menu is not squashed').toBeGreaterThan(200);
+  await expect(menu.getByRole('menuitem', { name: 'Quick Add' })).toBeInViewport();
 });

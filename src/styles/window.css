@@ -218,9 +218,10 @@
 .startmenu {
   display: flex;
   padding: 3px;
-  bottom: var(--taskbar-h);
-  left: 2px;
+  /* top is set by the menu code; a bottom here would stretch the menu down to the taskbar and squash it */
   min-width: 230px;
+  max-height: calc(100vh - var(--taskbar-h) - 4px);
+  overflow-y: auto;
 }
 .startmenu__band {
   width: 24px;

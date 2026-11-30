@@ -219,3 +219,24 @@
 :root[data-taskbar='auto'] .desktop {
   bottom: 3px;
 }
+
+.startbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.startbtn__ver {
+  font-weight: normal;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+@media (max-width: 520px) {
+  /* narrow phone: the name would crowd the open-window buttons, keep the version */
+  .startbtn__name {
+    display: none;
+  }
+  .startbtn__ver::before {
+    content: 'Study ';
+  }
+}
