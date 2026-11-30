@@ -7,6 +7,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '4.2.0',
+    date: '2026-11-30',
+    notes: [
+      "Make my own reviewer button on the first screen and in My Library (Quick Add)",
+    ],
+  },
+  {
     version: '4.1.0',
     date: '2026-11-30',
     notes: [

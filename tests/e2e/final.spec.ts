@@ -437,3 +437,12 @@ test('Changelog: in the Study menu, shows the current version and the release no
   await expect(w).toContainText('v4.0.0');
   await expect(page.locator('.startbtn')).toContainText((await w.getByTestId('changelog-current').innerText()));
 });
+
+test('Making a reviewer is one click away: Today (empty) and My Library', async ({ page }) => {
+  await boot(page);
+  await win(page, 'today').getByTestId('today-make').click();
+  await expect(win(page, 'quickadd').getByTestId('quick-paste-screen')).toBeVisible();
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId('lib-make').click();
+  await expect(page.locator('.win[data-app="quickadd"]')).toHaveCount(1);
+});

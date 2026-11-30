@@ -61,11 +61,16 @@ export function Today(): ReactElement {
         {data.packs.length === 0 && (
           <div className="page" style={{ padding: 12 }}>
             <p className="row" style={{ marginTop: 0 }}>
-              <Icon name="info" size={32} /> Welcome to Study Hub. Import a .reviewpack.json, .docx or Quizlet .tsv to start.
+              <Icon name="info" size={32} /> Welcome to Study Hub. Make your own reviewer, or import a Word file, .reviewpack.json or Quizlet .tsv.
             </p>
-            <button className="btn btn--default" onClick={() => open('import')}>
-              Import files…
-            </button>
+            <div className="row">
+              <button className="btn btn--default" onClick={() => open('quickadd')} data-testid="today-make">
+                Make my own reviewer
+              </button>
+              <button className="btn" onClick={() => open('import')}>
+                Import files…
+              </button>
+            </div>
           </div>
         )}
         {data.packs.length > 0 && plan.allDone && (

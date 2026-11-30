@@ -197,6 +197,9 @@ export function Library(): ReactElement {
         <button className="btn btn--small" disabled={!folderItem} onClick={() => folderItem && setFolder(folderItem.parentId)} aria-label="Up one level">
           ↑ Up
         </button>
+        <button className="btn btn--small btn--default" onClick={() => open('quickadd')} data-testid="lib-make">
+          <Icon name="studio" /> Make a reviewer
+        </button>
         <button className="btn btn--small" onClick={() => newFolder(folder)} data-testid="new-folder">
           <Icon name="folder" /> New Folder
         </button>
