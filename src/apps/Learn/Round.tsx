@@ -905,7 +905,8 @@ function DefQuestionView({
   const p = q.passage;
   const showAnswers = !!fb || (q.type === 'dflip' && flipped);
   // words already placed (one-box typing) or already chosen (multi-step multiple choice) show in the sentence
-  const filled: Blank[] = q.type === 'dtype' ? p.blanks.filter((_, i) => (typed[i] ?? '').trim()) : q.type === 'dmc' ? p.blanks.slice(0, picks.length) : [];
+  // (only words already PLACED in one-box mode; never what is merely being typed, that would show the answer)
+  const filled: Blank[] = q.type === 'dtype' ? (oneBox && p.blanks.length > 1 ? p.blanks.filter((_, i) => (typed[i] ?? '').trim()) : []) : q.type === 'dmc' ? p.blanks.slice(0, picks.length) : [];
   const shown = showAnswers ? p.blanks : filled;
   const card = (
     <div className="defcard" data-testid="def-passage">

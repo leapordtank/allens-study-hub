@@ -99,9 +99,10 @@ function CoverText({ text, k, o }: { text: string; k: string; o?: TextOpts | nul
     ) : (
       <Markup text={text} />
     );
-  if (!ctx.cover || !opts) return plainGreen();
-  const segs = segmentText(text, opts);
-  if (!segs.some((x) => x.hide)) return plainGreen();
+  if (ctx.cover && !opts) return <Markup text={text} />; // Cover: green is never shown, only chips
+  if (!ctx.cover) return plainGreen();
+  const segs = segmentText(text, opts!);
+  if (!segs.some((x) => x.hide)) return <Markup text={text} />;
   return (
     <>
       {segs.map((x, i) => (x.hide ? <Chip key={i} k={`${k}~${i}`} text={x.text} /> : <span key={i}>{x.text}</span>))}
@@ -204,7 +205,7 @@ function DefRow({ item, k }: { item: { term: string; def: Block[]; exclude?: str
           <Markup text={item.term} />
         )}
       </div>
-      <div className="rv-def__def">
+      <div className="rv-def__def" data-def-term={stripMarkup(item.term)} data-def-card={ref?.cardId ?? ''} data-def-text={stripMarkup(item.def.map((x) => ('text' in x && typeof x.text === 'string' ? x.text : '')).join(' '))}>
         {defHidden ? (
           <button className="cover" onClick={() => reveal(key)} aria-label={`Reveal definition of ${item.term}`}>
             tap to reveal

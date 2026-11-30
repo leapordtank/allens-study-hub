@@ -11,7 +11,8 @@ import { normalize } from '../../core/normalize';
 import { exportItem, openProperties } from '../Library/actions';
 import { Icon } from '../../os/icons';
 import { coverStats } from '../../core/cover';
-import { defaultHighlights } from '../../core/highlights';
+import { defaultHighlights, filterHighlights } from '../../core/highlights';
+import { cardId } from '../../core/ids';
 import { isTermless } from '../../core/cardinfo';
 import type { Card, CoverPref, CoverSide } from '../../types';
 
@@ -29,6 +30,7 @@ export function DocumentViewer(): ReactElement {
   const [marks, setMarks] = useState<Record<string, DefMark>>({});
   const [round, setRound] = useState(0);
   const [revealAll, setRevealAll] = useState(false);
+  const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // Ctrl + wheel and two-finger pinch zoom the document (same 60-200 % steps as the buttons)
   useEffect(() => {
@@ -148,6 +150,32 @@ export function DocumentViewer(): ReactElement {
       },
     }));
   const openOriginal = () => data.file && downloadBlob(data.file.name, data.file.blob);
+  const defOf = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>('.rv-def__def') ?? null;
+  const toggleGreen = async (el: HTMLElement, phrase: string) => {
+    if (!pack) return;
+    const text = el.dataset.defText ?? '';
+    const term = el.dataset.defTerm ?? '';
+    const ph = phrase.replace(/s+/g, ' ').trim();
+    if (!ph || ph.split(' ').length > 4) return;
+    let card = pack.data.cards.find((c) => c.id === el.dataset.defCard);
+    if (!card) {
+      // no card yet: make one for this definition so the words can be hidden in Learn too
+      const lesson = pack.data.lessons.find((l) => l.blocks.length)?.id ?? 'L1';
+      card = { id: cardId('D', term, text), lesson, kind: 'D', term, prompt: text };
+      await repo.addCard(id, card);
+    }
+    const cur = greensOf(card);
+    const n = normalize(ph);
+    const next = cur.some((h) => normalize(h) === n) ? cur.filter((h) => normalize(h) !== n) : [...cur, ph];
+    await repo.editCard(id, card.id, { highlights: filterHighlights(next, { term, prompt: text }) });
+  };
+  const onSelectUp = () => {
+    const s = window.getSelection();
+    const el = defOf(s?.anchorNode ?? null);
+    if (!el || !s?.toString().trim() || cover) return setBubble(null);
+    const r = s.getRangeAt(0).getBoundingClientRect();
+    setBubble({ x: r.left + r.width / 2, y: r.top });
+  };
   const nextChip = (): HTMLElement | null => scroller.current?.querySelector<HTMLElement>('button.chip, button.cover') ?? null;
   const onKey = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
@@ -322,7 +350,19 @@ export function DocumentViewer(): ReactElement {
           </span>
         </div>
       )}
-      <div className="page-scroll" ref={scroller} tabIndex={-1} style={{ outline: 'none' }}>
+      <div
+        className="page-scroll"
+        ref={scroller}
+        tabIndex={-1}
+        style={{ outline: 'none' }}
+        onMouseUp={onSelectUp}
+        onTouchEnd={() => window.setTimeout(onSelectUp, 300)}
+        onClick={(e) => {
+          const m = (e.target as HTMLElement).closest('mark.hl');
+          const el = m && defOf(m);
+          if (m && el && !cover && !window.getSelection()?.toString()) void toggleGreen(el, m.textContent ?? '');
+        }}
+      >
         <div className="page-inner" style={{ fontSize: `calc(var(--read-size) * ${zoom / 100})` }}>
           <Reviewer
             key={`${round}-${pref.side}-${pref.level}`}
@@ -354,6 +394,23 @@ export function DocumentViewer(): ReactElement {
         </span>
         <span>{data.item.kind === 'document' ? 'Word document' : data.item.kind === 'flashcards' ? 'Flashcard set' : 'Review pack'}</span>
       </div>
+      {bubble && (
+        <button
+          className="quick-bubble"
+          style={{ left: bubble.x, top: bubble.y }}
+          onMouseDown={(e) => e.preventDefault()}
+          data-testid="doc-hide"
+          onClick={() => {
+            const sel = window.getSelection();
+            const el = defOf(sel?.anchorNode ?? null);
+            if (el && sel) void toggleGreen(el, sel.toString());
+            sel?.removeAllRanges();
+            setBubble(null);
+          }}
+        >
+          Hide this (green)
+        </button>
+      )}
     </div>
   );
 }

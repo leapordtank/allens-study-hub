@@ -175,3 +175,4 @@ describe('study style "both"', () => {
     expect(r.ok && r.pack.studyStyle).toBe('both');
   });
 });
+

@@ -241,7 +241,6 @@ function CellInput({ value, onDone }: { value: string; onDone: (v: string | null
 /** Prompt preview: click a word to toggle its green highlight, or drag across words for a phrase. */
 function CardPanel({ packId, card, edit, highlights }: { packId: string; card: Card; edit?: CardEdit; highlights: string[] }): ReactElement {
   const [alts, setAlts] = useState((card.alts ?? []).join('; '));
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
   const text = stripMarkup(card.prompt);
   const words = [...text.matchAll(/\S+/g)].map((m) => ({ w: m[0], i: m.index ?? 0 }));
   const segs = highlightSegments(text, highlights);
@@ -254,31 +253,26 @@ function CardPanel({ packId, card, edit, highlights }: { packId: string; card: C
   const isHl = (i: number) => hlRanges.some(([a, b]) => i >= a && i < b);
   const save = (hl: string[]) => repo.editCard(packId, card.id, { highlights: hl });
   const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-  const finish = (to: number) => {
-    if (dragFrom === null) return;
-    const [a, b] = [dragFrom, to].sort((x, y) => x - y);
-    const phrase = words
-      .slice(a, b + 1)
-      .map((x) => clean(x.w))
-      .join(' ');
-    setDragFrom(null);
-    if (phrase) save(toggleHighlight(highlights, phrase, card.term));
+  /** Select words (mouse or finger) and release: they become a green phrase. A plain tap on one word toggles it. */
+  const finish = (k: number | null) => {
+    const sel = window.getSelection();
+    const picked = sel?.toString().replace(/s+/g, ' ').trim() ?? '';
+    const phrase = clean(picked || (k !== null ? words[k].w : ''));
+    sel?.removeAllRanges();
+    if (phrase && phrase.split(' ').length <= 4) save(toggleHighlight(highlights, phrase, card.term));
   };
   return (
     <fieldset className="group" style={{ flex: 'none' }}>
       <legend>
         Highlights for <strong>{stripMarkup(card.term)}</strong>
       </legend>
-      <div className="page" style={{ padding: 8, userSelect: 'none' }} data-testid="hl-preview">
+      <div className="page" style={{ padding: 8 }} data-testid="hl-preview" onMouseUp={() => window.getSelection()?.toString().trim() && finish(null)} onTouchEnd={() => window.setTimeout(() => window.getSelection()?.toString().trim() && finish(null), 300)}>
         {words.map((x, k) => (
           <span key={k}>
             <span
               className={isHl(x.i) ? 'hl' : undefined}
               style={{ cursor: 'pointer' }}
-              onMouseDown={() => setDragFrom(k)}
-              onMouseUp={() => finish(k)}
-              onTouchStart={() => setDragFrom(k)}
-              onTouchEnd={() => finish(k)}
+              onClick={() => !window.getSelection()?.toString().trim() && finish(k)}
               role="button"
               aria-pressed={isHl(x.i)}
             >
@@ -288,7 +282,7 @@ function CardPanel({ packId, card, edit, highlights }: { packId: string; card: C
         ))}
       </div>
       <div className="row" style={{ marginTop: 6 }}>
-        <span className="muted grow">Green words are what Learn blanks out. Tap a word to toggle; drag across words for a phrase.</span>
+        <span className="muted grow">Green words are what Learn blanks out. Tap a word to toggle, or select several words for a phrase.</span>
         {edit?.highlights?.length ? (
           <button className="btn btn--small" onClick={() => repo.editCard(packId, card.id, { highlights: [] })}>
             Auto

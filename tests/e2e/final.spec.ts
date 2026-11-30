@@ -277,3 +277,48 @@ test('the Study button shows the name and version, and its menu opens at full he
   expect(h, 'the menu is not squashed').toBeGreaterThan(200);
   await expect(menu.getByRole('menuitem', { name: 'Quick Add' })).toBeInViewport();
 });
+
+test('Document: select a word, Hide this; in Cover that word is a chip, never green', async ({ page }) => {
+  test.skip(isPhone(page), 'selection by script; phone uses long-press');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  const doc = await openDoc(page, pack.title);
+  const def = doc.locator('.rv-def__def').filter({ hasText: 'lihim' }).first();
+  await def.evaluate((el) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let n: Node | null;
+    while ((n = w.nextNode())) {
+      const i = (n.textContent ?? '').toLowerCase().indexOf('lihim');
+      if (i >= 0) {
+        const r = document.createRange();
+        r.setStart(n, i);
+        r.setEnd(n, i + 5);
+        const s = window.getSelection()!;
+        s.removeAllRanges();
+        s.addRange(r);
+        el.closest('.page-scroll')!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        return;
+      }
+    }
+  });
+  await doc.getByTestId('doc-hide').click();
+  await expect(doc.locator('mark.hl').first()).toHaveText(/lihim/i);
+  await doc.getByTestId('cover-mode').click();
+  await expect(doc.locator('mark.hl')).toHaveCount(0); // nothing green in Cover
+  await expect(def.locator('button.chip').first()).toBeVisible();
+});
+
+test('typing one letter never shows the answer', async ({ page }) => {
+  await boot(page);
+  await importFiles(page, [DEFONLY]);
+  await studyMenu(page, 'Learn…');
+  const w = win(page, 'learn');
+  await w.getByTestId('learn-pack').selectOption(defOnly.id);
+  await w.getByTestId('style-type').check();
+  await w.getByTestId('learn-start').click();
+  await expect(w.getByTestId('question')).toBeVisible();
+  const before = await w.getByTestId('def-passage').innerText();
+  await w.getByTestId('answer').first().pressSequentially('p');
+  await expect(w.getByTestId('def-passage')).toHaveText(before);
+  await expect(w.locator('mark.hl')).toHaveCount(0);
+});

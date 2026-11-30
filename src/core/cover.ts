@@ -88,7 +88,7 @@ const termVariants = (term: string, alts: string[] = []): string[] => [...new Se
 
 /** How a definition's text is covered for each Cover side. null = shown as it is. */
 export function defTextOpts(side: CoverSide, level: CoverLevel, term: string, card?: Card, greens: string[] = []): TextOpts | null {
-  if (side === 'terms') return { level: level === 3 ? 3 : 0, blankTerms: term.trim() ? termVariants(term, card?.alts) : [] };
+  if (side === 'terms') return { level, extra: greens, blankTerms: term.trim() ? termVariants(term, card?.alts) : [] };
   if (side === 'keys') return { level, extra: greens };
   return level === 3 ? { level: 3 } : null; // 'defs' / 'both': the whole definition sits behind one chip; revealed text is plain
 }
