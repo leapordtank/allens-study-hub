@@ -102,7 +102,7 @@ export function Library(): ReactElement {
     return [
     { label: 'New Folder', keys: 'Ctrl+Shift+N', icon: 'folder', onClick: () => newFolder(folder) },
     { label: 'Import files…', icon: 'import', onClick: () => open('import', { folderId: folder }) },
-    { label: 'Quick Add…', icon: 'pack', onClick: () => open('quickadd') },
+    { label: 'Editor…', icon: 'pack', onClick: () => open('quickadd') },
     { sep: true },
     { label: 'Open', keys: 'Enter', disabled: !one, onClick: () => one && openIt(one) },
     ...(one && one.kind !== 'folder'
@@ -110,8 +110,8 @@ export function Library(): ReactElement {
           { label: 'Learn', icon: 'learn', onClick: () => open('learn', { packId: one.id }) },
           { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: one.id }) },
           { label: 'Cover', icon: 'recite', onClick: () => open('document', { id: one.id, cover: true }) },
-          { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: one.id }) },
-          { label: 'Edit in Quick Add', icon: 'studio', onClick: () => open('quickadd', { id: one.id }), testId: 'menu-studio' },
+          { label: 'Edit cards', icon: 'flashcards', onClick: () => open('quickadd', { id: one.id, view: 'cards' }) },
+          { label: 'Edit in Editor', icon: 'studio', onClick: () => open('quickadd', { id: one.id }), testId: 'menu-studio' },
         ] as MenuItem[])
       : []),
     { sep: true },

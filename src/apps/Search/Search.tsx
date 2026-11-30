@@ -30,7 +30,7 @@ export function Search(): ReactElement {
               className="btn btn--flat"
               style={{ display: 'block', width: '100%', textAlign: 'left', whiteSpace: 'normal', padding: '6px 8px', borderBottom: '1px solid var(--rule)', minHeight: 44 }}
               onClick={() =>
-                h.kind === 'card' ? open('cardeditor', { packId: h.packId, cardId: h.cardId }) : open('document', { id: h.packId, block: `blk-${h.lessonId}-${h.blockIndex}`, jump: Date.now() })
+                h.kind === 'card' ? open('quickadd', { id: h.packId, view: 'cards', cardId: h.cardId }) : open('document', { id: h.packId, block: `blk-${h.lessonId}-${h.blockIndex}`, jump: Date.now() })
               }
               data-testid="search-hit"
             >

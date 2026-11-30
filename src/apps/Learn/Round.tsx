@@ -194,7 +194,7 @@ export function RoundRunner({
       if (xpAtStart.current === null) xpAtStart.current = r.xpTotal;
     });
     repo.statesFor(pack.id).then((m) => (states.current = m));
-    repo.editsFor(pack.id).then((es) => es.forEach((e) => e.highlights?.length && edits.current.set(e.cardId, e.highlights)));
+    repo.editsFor(pack.id).then((es) => es.forEach((e) => e.highlights !== undefined && edits.current.set(e.cardId, e.highlights)));
   }, [pack.id]);
 
   // save the round when the window closes mid-round (misses already made still count)
@@ -921,7 +921,7 @@ function DefQuestionView({
       {turn.autoPicked && !showAnswers && (
         <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.85em' }} data-testid="auto-picked">
           Key words auto-picked.{' '}
-          <button className="btn btn--small" onClick={() => open('cardeditor', { packId })}>
+          <button className="btn btn--small" onClick={() => open('quickadd', { id: packId, view: 'cards' })}>
             Edit?
           </button>
         </p>

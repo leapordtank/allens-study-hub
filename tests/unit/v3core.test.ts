@@ -186,3 +186,11 @@ describe('Cover: type to reveal', () => {
     expect(gradeShort('kalayaan', { term: 'Katipunan' }).correct).toBe(false);
   });
 });
+
+describe('tapping a merged green mark', () => {
+  it('removes every green word inside it, and nothing outside', async () => {
+    const { removeInside } = await import('../../src/core/highlights');
+    expect(removeInside(['Lihim', 'na', 'samahang'], 'Lihim na')).toEqual(['samahang']);
+    expect(removeInside(['Katipunan (KKK)', 'Espanya'], 'Katipunan (KKK')).toEqual(['Espanya']);
+  });
+});

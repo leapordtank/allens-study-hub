@@ -58,9 +58,11 @@ test(`screenshots (${samples.length ? 'real samples' : 'mini fixture'})`, async 
   await studyMenu(page, 'Trophies');
   await expect(win(page, 'trophy').getByTestId('level')).toBeVisible();
   await shot(page, p, '09-trophies');
-  await studyMenu(page, 'Pack Studio (advanced)');
-  await win(page, 'studio').getByRole('option').first().click();
-  await expect(win(page, 'studio').getByTestId('studio')).toBeVisible();
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').locator('[data-testid^="item-"]').first().dblclick();
+  await win(page, 'document').getByTestId('doc-edit').click();
+  await win(page, 'quickadd').getByTestId('view-advanced').click();
+  await expect(win(page, 'quickadd').getByTestId('studio')).toBeVisible();
   await shot(page, p, '10-studio');
   await studyMenu(page, 'Help');
   await shot(page, p, '11-help');

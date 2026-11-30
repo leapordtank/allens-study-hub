@@ -275,7 +275,7 @@ test('the Study button shows the name and version, and its menu opens at full he
   await expect(menu).toBeVisible();
   const h = (await menu.boundingBox())!.height;
   expect(h, 'the menu is not squashed').toBeGreaterThan(200);
-  await expect(menu.getByRole('menuitem', { name: 'Quick Add' })).toBeInViewport();
+  await expect(menu.getByRole('menuitem', { name: 'Editor' })).toBeInViewport();
 });
 
 test('Document: select a word, Hide this; in Cover that word is a chip, never green', async ({ page }) => {
@@ -336,7 +336,7 @@ test('Card Editor feed: select words on a card, they turn green with no extra cl
   await page.keyboard.press('Escape');
   const { openCards } = { openCards: async () => { await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick(); await win(page, 'document').getByTestId('study-this').click(); await page.getByRole('menuitem', { name: 'Edit cards' }).click(); } };
   await openCards();
-  const ed = win(page, 'cardeditor');
+  const ed = win(page, 'quickadd');
   const text = ed.locator('.feedcard__text').first();
   await text.evaluate((el) => {
     const r = document.createRange();
@@ -359,7 +359,7 @@ test('Card Editor feed: click one word to highlight it; star a card and Study st
   await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
   await win(page, 'document').getByTestId('study-this').click();
   await page.getByRole('menuitem', { name: 'Edit cards' }).click();
-  const ed = win(page, 'cardeditor');
+  const ed = win(page, 'quickadd');
   await expect(ed.getByTestId('study-starred')).toBeDisabled();
   const card = ed.locator('.feedcard').first();
   await card.locator('.feedcard__text .feedword').filter({ hasText: /\w{4,}/ }).first().click();
@@ -371,7 +371,7 @@ test('Card Editor feed: click one word to highlight it; star a card and Study st
 });
 
 
-test('a green word made in Quick Add shows in the Document view (an older Document highlight must not hide it)', async ({ page }) => {
+test('a green word made in Editor shows in the Document view (an older Document highlight must not hide it)', async ({ page }) => {
   test.skip(isPhone(page), 'laptop');
   await boot(page);
   await importFiles(page, [MINI]);
@@ -396,13 +396,13 @@ test('a green word made in Quick Add shows in the Document view (an older Docume
   await pick(doc, '.rv-def__def', 0, 5, '.page-scroll');
   await doc.getByTestId('doc-hide').click();
   await expect(doc.locator('mark.hl').first()).toBeVisible();
-  // 2) Quick Add shows the same green word (it used to ignore overrides)
+  // 2) Editor shows the same green word (it used to ignore overrides)
   await doc.getByTestId('doc-edit').click();
   const q = win(page, 'quickadd');
-  await q.getByTestId('view-toggle').click();
+  await q.getByTestId('view-list').click();
   const word = (await doc.locator('mark.hl').first().innerText()).toLowerCase();
   await expect(q.locator('mark.hl').first()).toHaveText(new RegExp(word, 'i'));
-  // 3) removing it in Quick Add removes it in the Document view too
+  // 3) removing it in Editor removes it in the Document view too
   await q.locator('mark.hl').first().click();
   await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
   await expect(doc.locator('mark.hl')).toHaveCount(0);
@@ -445,4 +445,31 @@ test('Making a reviewer is one click away: Today (empty) and My Library', async 
   await studyMenu(page, 'My Library');
   await win(page, 'library').getByTestId('lib-make').click();
   await expect(page.locator('.win[data-app="quickadd"]')).toHaveCount(1);
+});
+
+test('Editor: Cards tab shows the card feed; a green word (the term too) can be un-greened', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
+  await win(page, 'document').getByTestId('doc-edit').click();
+  const e = win(page, 'quickadd');
+  await e.getByTestId('view-cards').click();
+  const card = e.locator('.feedcard').first();
+  const word = card.locator('.feedcard__text .feedword').filter({ hasText: /\w{4,}/ }).first();
+  await word.click();
+  await expect(card.locator('mark.hl').first()).toBeVisible();
+  const n = await card.locator('mark.hl').count();
+  await page.waitForTimeout(600); // let the card finish saving before the next tap
+  await card.locator('mark.hl').first().click(); // tap a green word: it goes away
+  await expect(card.locator('mark.hl')).toHaveCount(n - 1);
+  // remove every green word, even ones that came with the card (the term): none are left
+  for (let i = 0; i < 6 && (await card.locator('mark.hl').count()); i++) {
+    await card.locator('mark.hl').first().click({ timeout: 4000 }).catch(() => undefined);
+    await page.waitForTimeout(300);
+  }
+  await expect(card.locator('mark.hl')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(card.locator('mark.hl')).toHaveCount(0); // and it stays removed after saving
 });

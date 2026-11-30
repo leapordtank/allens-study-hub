@@ -325,3 +325,30 @@ describe('card edits reach every screen', () => {
     expect(got.highlights).toEqual(['Espanya']);
   });
 });
+
+describe('removing the last green word sticks', () => {
+  it('an explicit empty list overrides the pack; undefined means no override', async () => {
+    await repo.wipeAll();
+    await repo.savePack({ ...pack, cards: pack.cards.map((c, i) => (i ? c : { ...c, highlights: ['Espanya'] })) });
+    const id = pack.cards[0].id;
+    await repo.editCard(pack.id, id, { highlights: [] });
+    expect((await repo.getPack(pack.id))!.data.cards.find((c) => c.id === id)!.highlights).toEqual([]);
+    await repo.editCard(pack.id, id, { highlights: undefined });
+    expect((await repo.getPack(pack.id))!.data.cards.find((c) => c.id === id)!.highlights).toEqual(['Espanya']);
+  });
+});
+
+describe('quick taps on green words never overwrite each other', () => {
+  it('toggleGreen reads the latest saved list, so concurrent taps all count', async () => {
+    await repo.wipeAll();
+    await repo.savePack(pack);
+    const id = pack.cards[0].id;
+    // five taps fired at once from the same stale list on screen
+    await Promise.all(['a1', 'b2', 'c3', 'd4', 'e5'].map((w) => repo.toggleGreen(pack.id, id, w, [])));
+    const got = (await db.cardEdits.get([pack.id, id]))!.highlights!;
+    expect([...got].sort()).toEqual(['a1', 'b2', 'c3', 'd4', 'e5']);
+    // and removing them all leaves an explicit empty list (not the auto words)
+    await Promise.all(got.map((w) => repo.toggleGreen(pack.id, id, w, [])));
+    expect((await db.cardEdits.get([pack.id, id]))!.highlights).toEqual([]);
+  });
+});

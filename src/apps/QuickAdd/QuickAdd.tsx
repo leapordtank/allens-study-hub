@@ -1,4 +1,4 @@
-// Quick Add: paste notes → check the list → highlight key words → Study now.
+// Editor: paste notes → check the list → highlight key words → Study now.
 // Rows: lessons, definitions (term optional), notes, list items. No "blocks" anywhere.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useWin } from '../../os/Window';
@@ -9,12 +9,15 @@ import { menuFromElement, type MenuItem } from '../../os/ContextMenu';
 import { toast } from '../../os/Dialog';
 import { Icon } from '../../os/icons';
 import type { ReviewPack, StudyStyle } from '../../types';
-import { autoPicks, filterHighlights, highlightSegments } from '../../core/highlights';
+import { autoPicks, filterHighlights, highlightSegments, removeInside } from '../../core/highlights';
 import { buildPassage, chooseBlanks } from '../../core/defcards';
 import { defTextOpts, segmentText } from '../../core/cover';
 import { stripMarkup } from '../../core/markup';
 import { normalize } from '../../core/normalize';
 import { fileToNotes } from '../../import/notesFile';
+import { PackStudio } from '../PackStudio/PackStudio';
+import { CardEditor } from '../CardEditor/CardEditor';
+import { exportPack } from '../shared/exportPack';
 import { htmlToRows, rowsToHtml, toggleMarkSelection } from '../../editor/writeDoc';
 import { describeReport, listCounts, newPackFromRows, packToRows, parseNotes, rid, rowsToPack, validateRows, type QRow, type RowKind } from '../../editor/quick';
 
@@ -87,8 +90,20 @@ export function QuickAdd(): ReactElement {
     })();
   }, [id]);
   useEffect(() => {
-    win.setTitle(title ? `Quick Add - ${title}` : 'Quick Add');
+    win.setTitle(title ? `Editor - ${title}` : 'Editor');
   }, [title]);
+
+  const reload = useCallback(async () => {
+    const pid = latest.current.packId;
+    const p = pid ? await repo.getPack(pid) : undefined;
+    if (!p) return;
+    base.current = JSON.parse(JSON.stringify(p.data));
+    const r = packToRows(p.data);
+    setRows(r);
+    latest.current = { ...latest.current, rows: r };
+    setPageVer((v) => v + 1);
+    hist.current = { stack: [{ rows: r, title: p.data.title, style: p.data.studyStyle ?? 'termdef' }], at: 0 };
+  }, []);
 
   // ---------- save ----------
   const save = useCallback(async (): Promise<string | undefined> => {
@@ -194,8 +209,14 @@ export function QuickAdd(): ReactElement {
   const [pasteMore, setPasteMore] = useState(false);
   const [more2, setMore2] = useState('');
   const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
+  // opened again from elsewhere (e.g. Edit cards): switch to the tab that was asked for
+  useEffect(() => {
+    const v = win.props.view as typeof view | undefined;
+    if (v && v !== view && (v === 'cards' || v === 'page' || v === 'list')) setView(v);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win.props.view]);
   // Word-style page (default) or the list of lines
-  const [view, setView] = useState<'page' | 'list'>('page');
+  const [view, setView] = useState<'page' | 'list' | 'cards' | 'advanced'>((win.props.view as 'page' | 'list' | 'cards' | 'advanced') ?? 'page');
   const [pageVer, setPageVer] = useState(0);
   const fromPage = useRef(false);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -279,6 +300,14 @@ export function QuickAdd(): ReactElement {
       ...(['def', 'p', 'li', 'lesson'] as RowKind[]).filter((k) => k !== r.kind && r.kind !== 'keep').map((k) => ({ label: `Make this a ${KIND_LABEL[k === 'p' ? 'p' : k].toLowerCase()}`, onClick: () => setKind(r, k) })),
       { label: 'Make definition (split at selection)', onClick: () => split(r) },
       { label: 'Join with the line above', onClick: () => merge(r) },
+      ...((r.kind === 'def' || r.newBlock) && r.kind !== 'lesson' && r.kind !== 'keep'
+        ? (['learn', 'blurt', 'recite'] as const).map((m) => {
+            const cur = (r.kind === 'def' ? r.exclude : r.blockExclude) ?? [];
+            const off = cur.includes(m);
+            const next = off ? cur.filter((x) => x !== m) : [...cur, m];
+            return { label: `${off ? '☐' : '☑'} Use in ${m === 'recite' ? 'Cover' : m === 'learn' ? 'Learn' : 'Blurt'}`, onClick: () => patch(r.id, r.kind === 'def' ? { exclude: next.length ? next : undefined } : { blockExclude: next.length ? next : undefined }) };
+          })
+        : []),
       { label: 'Insert a line below', onClick: () => insertAfter(r.id, [{ id: rid(), kind: r.kind === 'lesson' ? 'def' : r.kind, term: '', text: '', newBlock: r.kind === 'lesson', fresh: true }]) },
       { sep: true },
       { label: 'Delete', onClick: () => remove(r.id) },
@@ -403,7 +432,7 @@ export function QuickAdd(): ReactElement {
                     htmlRef.current = n.html ?? '';
                     const shown = n.html ? new DOMParser().parseFromString(n.html, 'text/html').body.innerText : n.text ?? '';
                     setText(shown || n.html || '');
-                    if (!title) setTitle(file.name.replace(/.[^.]+$/, ''));
+                    if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''));
                   } catch {
                     toast('Could not read that file.');
                   }
@@ -518,7 +547,7 @@ export function QuickAdd(): ReactElement {
                   <div className="qrow__text" data-row={r.id} onDoubleClick={() => setEditing(r.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(r.id)}>
                     {highlightSegments(stripMarkup(r.text), r.highlights ?? []).map((s, i) =>
                       s.hl ? (
-                        <mark key={i} className="hl" role="button" tabIndex={0} title="Tap to remove this green word" aria-label={`Green word ${s.text}. Tap to remove`} onClick={(e) => (e.stopPropagation(), toggleGreen(r, s.text))} onKeyDown={(e) => e.key === 'Enter' && toggleGreen(r, s.text)}>
+                        <mark key={i} className="hl" role="button" tabIndex={0} title="Tap to remove this green word" aria-label={`Green word ${s.text}. Tap to remove`} onClick={(e) => (e.stopPropagation(), patch(r.id, { highlights: removeInside(r.highlights ?? [], s.text) }))} onKeyDown={(e) => e.key === 'Enter' && patch(r.id, { highlights: removeInside(r.highlights ?? [], s.text) })}>
                           {s.text}
                         </mark>
                       ) : (
@@ -590,6 +619,27 @@ export function QuickAdd(): ReactElement {
     </div>
   );
 
+  const switchView = async (v: 'page' | 'list' | 'cards' | 'advanced') => {
+    flushPage.current();
+    if (v === 'advanced' || v === 'cards') {
+      const id = await save(); // the blocks editor reads the saved pack
+      if (!id) return;
+      setView(v);
+      return;
+    }
+    if (view === 'advanced' || view === 'cards') await reload();
+    setView(v);
+    setPageVer((x) => x + 1);
+  };
+  const viewSwitch = (
+    <span className="row" role="group" aria-label="View" style={{ gap: 2 }}>
+      {(['page', 'list', 'cards', 'advanced'] as const).map((v) => (
+        <button key={v} className="btn btn--small" aria-pressed={view === v} onClick={() => void switchView(v)} data-testid={`view-${v}`}>
+          {v === 'page' ? 'Page' : v === 'list' ? 'List' : v === 'cards' ? 'Cards' : 'Advanced'}
+        </button>
+      ))}
+    </span>
+  );
   const more = (el: HTMLElement) =>
     menuFromElement(
       el,
@@ -600,16 +650,47 @@ export function QuickAdd(): ReactElement {
         { label: 'Paste more notes…', onClick: () => setPasteMore(true) },
         { sep: true },
         { label: 'Open in Document window', onClick: async () => (await save(), packId && open('document', { id: packId })) },
-        { label: 'Pack Studio (advanced)', onClick: async () => (await save(), packId && open('studio', { id: packId })) },
+        { label: 'Tables, pictures, layout (Advanced)…', onClick: () => void switchView('advanced') },
+        { sep: true },
+        { label: 'Export .reviewpack.json', onClick: async () => { const id = await save(); id && base.current && (await exportPack(base.current, 'json')); } },
+        { label: 'Export Word (.docx)', onClick: async () => { const id = await save(); id && base.current && (await exportPack(base.current, 'docx')); } },
+        { label: 'Export Quizlet (.tsv)', onClick: async () => { const id = await save(); id && base.current && (await exportPack(base.current, 'tsv')); } },
+        { sep: true },
         { label: 'Coverage (what each mode reaches)…', onClick: async () => (await save(), packId && open('properties', { id: packId, tab: 'coverage' })) },
-        { label: 'Card Editor', onClick: async () => (await save(), packId && open('cardeditor', { packId })) },
       ],
       'More',
     );
 
+  if (view === 'cards')
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} data-testid="quick">
+        <div className="toolbar quick-bar" role="toolbar" aria-label="Editor views">
+          {viewSwitch}
+          <span className="muted grow">Cards: click or select words to make them green; tap a green word to remove it.</span>
+          <button className="btn btn--default" onClick={() => void switchView('page')}>
+            Back to writing
+          </button>
+        </div>
+        <CardEditor />
+      </div>
+    );
+  if (view === 'advanced')
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} data-testid="quick">
+        <div className="toolbar quick-bar" role="toolbar" aria-label="Editor views">
+          {viewSwitch}
+          <span className="muted grow">Advanced: tables, pictures, columns and per-block settings. Page and List are for quick writing.</span>
+          <button className="btn btn--default" onClick={() => void switchView('page')}>
+            Done
+          </button>
+        </div>
+        <PackStudio />
+      </div>
+    );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} onKeyDown={onKey} data-testid="quick">
-      <div className="toolbar quick-bar" role="toolbar" aria-label="Quick Add">
+      <div className="toolbar quick-bar" role="toolbar" aria-label="Editor">
         <input className="field grow" style={{ minWidth: 0 }} value={title} onChange={(e) => commit({ title: e.target.value })} aria-label="Reviewer name" data-testid="quick-title" />
         {!phone && (
           <>
@@ -629,9 +710,7 @@ export function QuickAdd(): ReactElement {
             </button>
           </>
         )}
-        <button className="btn btn--small" aria-pressed={view === 'page'} onClick={() => (flushPage.current(), setView(view === 'page' ? 'list' : 'page'), setPageVer((v) => v + 1))} data-testid="view-toggle" title="Switch between the page and the list of lines">
-          {view === 'page' ? 'List view' : 'Page view'}
-        </button>
+        {viewSwitch}
         <button className="btn btn--small" onClick={(e) => more(e.currentTarget)} aria-label="More actions" data-testid="quick-more">
           ⋯
         </button>

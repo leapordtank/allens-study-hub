@@ -46,9 +46,12 @@ async function roundsDone(page: Page): Promise<number> {
 }
 
 async function openStudio(page: Page): Promise<ReturnType<typeof win>> {
-  await studyMenu(page, 'Pack Studio (advanced)');
-  const s = win(page, 'studio');
-  await s.getByRole('option', { name: pack.title }).click();
+  // the blocks editor is the Editor's Advanced tab now
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
+  await win(page, 'document').getByTestId('doc-edit').click();
+  const s = win(page, 'quickadd');
+  await s.getByTestId('view-advanced').click();
   await expect(s.getByTestId('studio')).toBeVisible();
   return s;
 }
@@ -316,6 +319,8 @@ test('v3-8. Works offline after the first visit', async ({ page, context }) => {
   });
   await page.reload();
   await expect(page.getByRole('toolbar', { name: 'Taskbar' })).toBeVisible();
+  // offline needs the whole app cached: wait for the service worker to control the page and the precache to fill
+  await page.waitForFunction(async () => !!navigator.serviceWorker.controller && (await caches.keys()).some((k) => k.includes('precache')) && (await (await caches.open((await caches.keys()).find((k) => k.includes('precache'))!)).keys()).length > 8, undefined, { timeout: 30000 });
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('toolbar', { name: 'Taskbar' })).toBeVisible();

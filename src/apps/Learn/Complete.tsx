@@ -126,7 +126,7 @@ export function RoundComplete({
                 const c = cards.get(f.cardId);
                 return c ? (
                   <li key={f.cardId}>
-                    <button className="btn btn--flat" style={{ padding: 0, minHeight: 0, textAlign: 'left', whiteSpace: 'normal' }} onClick={() => open('cardeditor', { packId: pack.id, cardId: c.id })}>
+                    <button className="btn btn--flat" style={{ padding: 0, minHeight: 0, textAlign: 'left', whiteSpace: 'normal' }} onClick={() => open('quickadd', { id: pack.id, view: 'cards', cardId: c.id })}>
                       <strong>{stripMarkup(c.term)}</strong> — {stripMarkup(c.prompt).slice(0, 90)}
                     </button>
                   </li>

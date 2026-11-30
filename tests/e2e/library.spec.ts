@@ -11,7 +11,7 @@ test('1. fresh app: desktop with 6 icons, taskbar, tray clock, Today opens', asy
     expect(await page.getByTestId('tray-clock').count()).toBe(1);
   });
   await expect(win(page, 'today')).toBeVisible();
-  await expect(win(page, 'today')).toContainText('Import a .reviewpack.json, .docx or Quizlet .tsv to start.');
+  await expect(win(page, 'today')).toContainText('Make your own reviewer');
 });
 
 test('2–3. import into a folder, open the docx, then manage the Library', async ({ page }) => {
@@ -157,7 +157,7 @@ test('7. Blurt and Cover: misses make cards due', async ({ page }) => {
   await expect(doc.getByTestId('recite-counts')).toContainText('1 marked missed');
   await doc.getByTestId('study-this').click();
   await page.getByRole('menuitem', { name: 'Edit cards' }).click();
-  const ed = win(page, 'cardeditor');
+  const ed = win(page, 'quickadd');
   await ed.getByTestId('feed-toggle').click(); // the table view has the Next review column
   await expect(ed.getByTestId('card-Tejeros Convention (1897)')).toContainText('today');
 });

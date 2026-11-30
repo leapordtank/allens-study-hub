@@ -273,7 +273,7 @@ describe('highlights', () => {
     expect(segs.filter((s) => s.hl).map((s) => s.text)).toEqual(['Niño']);
     expect(toggleHighlight(['T', 'a'], 'a', 'T')).toEqual(['T']);
     expect(toggleHighlight(['T'], 'b', 'T')).toEqual(['T', 'b']);
-    expect(toggleHighlight(['T'], 'T', 'T')).toEqual(['T']);
+    expect(toggleHighlight(['T'], 'T', 'T')).toEqual([]); // the term can be un-greened too
   });
 });
 

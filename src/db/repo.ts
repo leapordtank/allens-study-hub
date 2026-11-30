@@ -239,7 +239,7 @@ function applyEdits(data: ReviewPack, edits: CardEdit[]): ReviewPack {
     cards: data.cards.map((c) => {
       const e = by.get(c.id);
       if (!e) return c;
-      return { ...c, ...(e.term !== undefined ? { term: e.term } : {}), ...(e.prompt !== undefined ? { prompt: e.prompt } : {}), ...(e.alts !== undefined ? { alts: e.alts } : {}), ...(e.highlights?.length ? { highlights: e.highlights } : {}) };
+      return { ...c, ...(e.term !== undefined ? { term: e.term } : {}), ...(e.prompt !== undefined ? { prompt: e.prompt } : {}), ...(e.alts !== undefined ? { alts: e.alts } : {}), ...(e.highlights !== undefined ? { highlights: e.highlights } : {}) };
     }),
   };
 }
@@ -296,6 +296,34 @@ export const editsFor = (packId: string): Promise<CardEdit[]> => db.cardEdits.wh
 export async function editCard(packId: string, cardId: string, patch: Omit<Partial<CardEdit>, 'packId' | 'cardId'>): Promise<void> {
   const cur = (await db.cardEdits.get([packId, cardId])) ?? { packId, cardId, updatedAt: 0 };
   await db.cardEdits.put({ ...cur, ...patch, packId, cardId, updatedAt: Date.now() });
+  changed();
+}
+
+/**
+ * Toggle one green word on a card. Reads the latest saved list inside one transaction, so quick taps
+ * never overwrite each other (a stale list on screen cannot bring a removed word back).
+ * `fallback` is what the card shows when no list has been saved yet.
+ */
+export async function toggleGreen(packId: string, cardId: string, phrase: string, fallback: string[]): Promise<string[]> {
+  let next: string[] = [];
+  await db.transaction('rw', db.cardEdits, async () => {
+    const cur = await db.cardEdits.get([packId, cardId]);
+    next = toggleHighlight(cur?.highlights ?? fallback, phrase);
+    await db.cardEdits.put({ ...(cur ?? { packId, cardId }), packId, cardId, highlights: next, updatedAt: Date.now() });
+  });
+  changed();
+  return next;
+}
+
+/** Tap a green mark: remove every green word inside it (race-safe, like toggleGreen). */
+export async function unGreen(packId: string, cardId: string, markText: string, fallback: string[]): Promise<void> {
+  await db.transaction('rw', db.cardEdits, async () => {
+    const cur = await db.cardEdits.get([packId, cardId]);
+    const list = cur?.highlights ?? fallback;
+    let next = removeInside(list, markText);
+    if (next.length === list.length) next = toggleHighlight(list, markText); // nothing matched: behave like a plain toggle
+    await db.cardEdits.put({ ...(cur ?? { packId, cardId }), packId, cardId, highlights: next, updatedAt: Date.now() });
+  });
   changed();
 }
 
@@ -593,6 +621,7 @@ export async function wipeAll(): Promise<void> {
 export type { FocusLog, WinState };
 
 // ---- v3: quests, achievements, card id carry-over ----
+import { removeInside, toggleHighlight } from '../core/highlights';
 import { checkAchievements, isComeback, levelInfo, questProgress, type AchievementDef, type QuestDef, type QuestKind } from '../core/gamify';
 
 type GameListener = (e: { quests: QuestDef[]; achievements: AchievementDef[]; levelUp?: number }) => void;

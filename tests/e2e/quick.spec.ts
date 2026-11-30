@@ -1,19 +1,19 @@
-// Quick Add: from an empty app to a Learn question in a few actions.
+// Editor: from an empty app to a Learn question in a few actions.
 import { expect, test } from '@playwright/test';
 import { boot, isPhone, noHorizontalScroll, studyMenu, win } from './helpers';
 
 const NOTES = ['ARALIN 1: ANG KATIPUNAN', 'Katipunan: lihim na samahang itinatag noong 1892 upang makamit ang kalayaan mula sa Espanya', 'Tanaga – maikling tula na may apat na taludtod at pitong pantig bawat taludtod', 'Epiko – mahabang tulang pasalaysay tungkol sa kabayanihan ng pangunahing tauhan'].join('\n');
 
-test('Quick Add: paste, hide a word, Study now → a definition question with a hidden word (≤ 6 actions)', async ({ page }) => {
+test('Editor: paste, hide a word, Study now → a definition question with a hidden word (≤ 6 actions)', async ({ page }) => {
   await boot(page);
-  await studyMenu(page, 'Quick Add'); // action 1 (+ opening the menu)
+  await studyMenu(page, 'Editor'); // action 1 (+ opening the menu)
   const q = win(page, 'quickadd');
   await expect(q.getByTestId('quick-paste-screen')).toBeVisible();
   await q.getByTestId('quick-paste').fill(NOTES); // 2
   await expect(q.getByTestId('quick-summary')).toContainText('3 definitions');
   await expect(q.getByTestId('quick-summary')).toContainText('1 lesson');
   await q.getByTestId('quick-create').click(); // 3
-  await q.getByTestId('view-toggle').click(); // the list view (the Word-style page is the default)
+  await q.getByTestId('view-list').click(); // the list view (the Word-style page is the default)
   await expect(q.getByTestId('quick-list')).toBeVisible();
   await expect(q.getByTestId('qrow-def')).toHaveCount(3);
   // select the word "1892" with the keyboard-free API, then press the bubble
@@ -48,14 +48,14 @@ test('Quick Add: paste, hide a word, Study now → a definition question with a 
   if (isPhone(page)) await page.screenshot({ path: `test-results/screens/${test.info().project.name}-15-quick-learn.png` });
 });
 
-test('Quick Add: screenshots of the editor', async ({ page }) => {
+test('Editor: screenshots of the editor', async ({ page }) => {
   await boot(page);
-  await studyMenu(page, 'Quick Add');
+  await studyMenu(page, 'Editor');
   const q = win(page, 'quickadd');
   await page.screenshot({ path: `test-results/screens/${test.info().project.name}-16-quick-paste.png` });
   await q.getByTestId('quick-paste').fill(NOTES);
   await q.getByTestId('quick-create').click();
-  await q.getByTestId('view-toggle').click();
+  await q.getByTestId('view-list').click();
   await expect(q.getByTestId('quick-list')).toBeVisible();
   await q.getByTestId('qrow-def').first().click();
   await expect(q.getByTestId('quick-toolbar-ok').or(q.getByTestId('quick-study'))).toBeVisible();
@@ -67,7 +67,7 @@ test('Quick Add: screenshots of the editor', async ({ page }) => {
 test('Word-style page: type a definition, add a green word, Study now', async ({ page }) => {
   test.skip(isPhone(page), 'typing in the page is checked on laptop');
   await boot(page);
-  await studyMenu(page, 'Quick Add');
+  await studyMenu(page, 'Editor');
   const q = win(page, 'quickadd');
   await q.getByTestId('quick-paste').fill(NOTES);
   await q.getByTestId('quick-create').click();
@@ -81,14 +81,14 @@ test('Word-style page: type a definition, add a green word, Study now', async ({
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
-  await q.getByTestId('view-toggle').click();
+  await q.getByTestId('view-list').click();
   await expect(q.getByTestId('qrow-def')).toHaveCount(4);
   await expect(q.locator('mark.hl').first()).toHaveText('kabanalan');
 });
 
-test('Quick Add: open a PowerPoint file and get lessons and definitions', async ({ page }) => {
+test('Editor: open a PowerPoint file and get lessons and definitions', async ({ page }) => {
   await boot(page);
-  await studyMenu(page, 'Quick Add');
+  await studyMenu(page, 'Editor');
   const q = win(page, 'quickadd');
   const JSZip = (await import('jszip')).default;
   const z = new JSZip();

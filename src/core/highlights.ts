@@ -105,10 +105,15 @@ export function highlightSegments(text: string, hl: string[]): { text: string; h
   return out;
 }
 
-/** Toggle one word (or phrase) in the highlight list. The term itself always stays. */
-export function toggleHighlight(hl: string[], word: string, term: string): string[] {
+/** Tapping a green mark removes every green word inside it (neighbouring words are drawn as one mark). */
+export function removeInside(hl: string[], markText: string): string[] {
+  return hl.filter((h) => !containsPhrase(markText, h));
+}
+
+/** Toggle one word (or phrase) in the highlight list: add it, or remove it (the term too). */
+export function toggleHighlight(hl: string[], word: string, _term?: string): string[] {
   const n = normalize(word);
-  if (!n || n === normalize(stripMarkup(term))) return hl;
+  if (!n) return hl;
   return hl.some((h) => normalize(h) === n) ? hl.filter((h) => normalize(h) !== n) : [...hl, word];
 }
 

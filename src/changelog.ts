@@ -7,6 +7,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '4.3.0',
+    date: '2026-11-30',
+    notes: [
+      "One Editor for everything: Page, List, Cards and Advanced tabs. Quick Add is now called Editor; Pack Studio and the Card Editor live inside it.",
+      "Fixed: green words can now be un-greened everywhere (Cards tab, Document view, Editor), including the term. Tapping a green mark removes every green word inside it, and quick taps no longer bring words back.",
+      "Cards tab: click a word to green it, select words for a phrase, tap green to remove, star cards, Study starred.",
+      "Row menu: choose where each line is used (Learn, Blurt, Cover). Export Word, Quizlet and .reviewpack.json from the ⋯ menu.",
+    ],
+  },
+  {
     version: '4.2.0',
     date: '2026-11-30',
     notes: [

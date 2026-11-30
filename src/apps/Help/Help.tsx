@@ -3,7 +3,7 @@ import * as repo from '../../db/repo';
 import { useSettings } from '../shared/hooks';
 
 const NEW_IN_V3: string[] = [
-  'Quick Add: paste your notes (plain or from Google Docs / Word), check the list, select key words and press Hide this, then Study now. No terms needed: a paragraph by itself becomes a definition-only card.',
+  'Editor: paste your notes (plain or from Google Docs / Word), check the list, select key words and press Hide this, then Study now. No terms needed: a paragraph by itself becomes a definition-only card.',
   'Definition only: Learn shows just the definition with its green words hidden as numbered blanks. You are never asked to type a term. Packs with terms can still use Term + definition.',
   'Always hide every green word (on by default): when one blank is asked, the other green words stay hidden as grey marks.',
   'Cover now covers everything. Key words, or whole sentences, hide behind small chips the size of the word. Tap a chip to reveal it, tap again to cover it. Choose Cover side (Terms, Definitions, Key words, Both) and level (1 Key words, 2 Key words + auto, 3 Everything).',
@@ -11,7 +11,7 @@ const NEW_IN_V3: string[] = [
   'Today has one big Study now button. When you are done for the day it keeps going with your weakest cards.',
   'Pictures and the page width follow Zoom (Ctrl + wheel or pinch also zooms).',
   'Coverage (Library → Properties → Coverage) shows how much of your reviewer Learn, Blurt and Cover reach, and can make cards from the parts nothing quizzes yet.',
-  'Pack Studio is still there for tables, pictures and full control (Study menu → Pack Studio (advanced)).',
+  'Tables, pictures and full control are inside the Editor: press Advanced.',
 ];
 
 const SR: string[] = [
@@ -49,8 +49,8 @@ const TOPICS: [string, string][] = [
   ['My Library', 'Double-click to open. Right-click (or long-press on a phone) for Rename, Move to…, Delete, Properties, Edit in Pack Studio and more. Deleted things go to the Recycle Bin.'],
   ['Learn', 'Answer styles: Mixed, Multiple choice only, Type the answer, Flashcards only. Card style: Definition (green words blanked) or Term. Hearts (off in Keep it simple) go down when you miss; they refill +1 every 10 minutes up to 15, and at 0 a break gives you at least 5. You can always keep going with Flashcards.'],
   ['Hint, Reveal, Explain', 'Hint shows first letters of the blanked words (1 coin). Reveal shows the answer without losing a heart. Explain shows where the card comes from in your reviewer (blanked until you answer).'],
-  ['Making a reviewer', 'Study → Quick Add. Paste notes, or press "Open slides or a Word file" (.pptx, .docx, .txt). You get a page like Word: type Term – meaning (or Term:: meaning) for a definition, select words and press Green (Alt+H) to hide them in Learn and Cover. Ctrl+Enter saves and starts studying. No AI needed.'],
-  ['Quick Add', 'Paste, check the list, select words and press Hide this (or the H key). Tap a green word to remove it. Study now saves and starts Learn. More (the three dots) has Undo, Paste more notes, Coverage and Pack Studio.'],
+  ['Making a reviewer', 'Study → Editor. Paste notes, or press "Open slides or a Word file" (.pptx, .docx, .txt). You get a page like Word: type Term – meaning (or Term:: meaning) for a definition, select words and press Green (Alt+H) to hide them in Learn and Cover. Ctrl+Enter saves and starts studying. No AI needed.'],
+  ['Editor', 'Paste, check the list, select words and press Hide this (or the H key). Tap a green word to remove it. Study now saves and starts Learn. More (the three dots) has Undo, Paste more notes, Coverage and Pack Studio.'],
   ['Pack Studio', 'Click a block to edit it. Select words in a definition and press Marker to make them green words. The Learn / Blurt / Cover boxes choose where a block is used. Checks lists things to fix.'],
   ['Blurt', 'Write everything you remember about a lesson, then see what you missed. Missed facts become due today.'],
   ['Cover', 'Open a document and press Cover: green words hide behind small chips. Say each one, then tap to check. Cover side, level and Reveal all are in the bar above the page.'],

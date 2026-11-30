@@ -39,7 +39,7 @@ export function Blurt(): ReactElement {
   const edits = useLive(() => repo.editsFor(packId), [packId]);
   const facts = useMemo(() => {
     if (!pack || !lesson) return [];
-    const hl = new Map((edits ?? []).filter((e) => e.highlights?.length).map((e) => [e.cardId, e.highlights!]));
+    const hl = new Map((edits ?? []).filter((e) => e.highlights !== undefined).map((e) => [e.cardId, e.highlights!]));
     return buildFacts(lesson, pack.data.cards, { style: packStyle(pack.data, settings.studyStyle), hlOf: (c) => hl.get(c.id) ?? defaultHighlights(c) });
   }, [pack, lesson, settings.studyStyle, edits]);
   useEffect(() => {

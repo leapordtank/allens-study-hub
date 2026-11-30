@@ -6,7 +6,7 @@ import type { Card, CardEdit, CardState } from '../../types';
 import { stripMarkup } from '../../core/markup';
 import { normalize } from '../../core/normalize';
 import { cardId } from '../../core/ids';
-import { highlightSegments, toggleHighlight } from '../../core/highlights';
+import { highlightSegments } from '../../core/highlights';
 import { cardHighlights } from '../shared/cardHighlights';
 import { confirmBox, customBox, toast } from '../../os/Dialog';
 import { Select } from '../shared/Bits';
@@ -50,10 +50,10 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
   const [editing, setEditing] = useState(false);
   const [term, setTerm] = useState(card.term);
   const [prompt, setPrompt] = useState(card.prompt);
-  const clean = (w: string) => w.replace(/^[^p{L}p{N}]+|[^p{L}p{N}]+$/gu, '');
+  const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   const toggle = (raw: string) => {
-    const phrase = clean(raw.replace(/s+/g, ' ').trim());
-    if (phrase && phrase.split(' ').length <= 4) void repo.editCard(packId, card.id, { highlights: toggleHighlight(hl, phrase, card.term) });
+    const phrase = clean(raw.replace(/\s+/g, ' ').trim());
+    if (phrase && phrase.split(' ').length <= 4) void repo.toggleGreen(packId, card.id, phrase, hl);
   };
   const fromSelection = () => {
     const sel = window.getSelection();
@@ -65,7 +65,7 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
   const show = (text: string) =>
     highlightSegments(stripMarkup(text), hl).map((x, i) =>
       x.hl ? (
-        <mark key={i} className="hl" role="button" title="Tap to remove" onClick={() => !window.getSelection()?.toString().trim() && toggle(x.text)}>
+        <mark key={i} className="hl" role="button" title="Tap to remove" onClick={() => !window.getSelection()?.toString().trim() && void repo.unGreen(packId, card.id, x.text, hl)}>
           {x.text}
         </mark>
       ) : (
@@ -98,7 +98,8 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
             menuFromElement(e.currentTarget, [
               { label: editing ? 'Save text' : 'Edit text', onClick: async () => { if (editing) await repo.editCard(packId, card.id, { term: term.trim(), prompt: prompt.trim() }); setEditing(!editing); } },
               { label: 'Study this card', onClick: () => open('learn', { packId, cardIds: [card.id], autostart: true }) },
-              { label: 'Clear green words (auto)', onClick: () => void repo.editCard(packId, card.id, { highlights: [] }) },
+              { label: 'Auto-pick green words', onClick: () => void repo.editCard(packId, card.id, { highlights: undefined }) },
+              { label: 'Remove all green words', onClick: () => void repo.editCard(packId, card.id, { highlights: [] }) },
               { sep: true },
               { label: 'Delete', onClick: () => void repo.deleteCard(packId, card.id) },
             ], 'Card')
@@ -122,7 +123,7 @@ type Col = 'lesson' | 'term' | 'prompt' | 'kind' | 'box' | 'due';
 
 export function CardEditor(): ReactElement {
   const win = useWin();
-  const packId = win.props.packId as string;
+  const packId = (win.props.packId ?? win.props.id) as string; // opened alone, or as a tab of the Editor
   const data = useLive(async () => ({ pack: await repo.getPack(packId), states: await repo.statesFor(packId), edits: await repo.editsFor(packId) }), [packId]);
   const [q, setQ] = useState('');
   const [lessonF, setLessonF] = useState('');
@@ -220,7 +221,7 @@ export function CardEditor(): ReactElement {
           Study {checked.size ? `these ${checked.size}` : 'this'} now
         </button>
         <button className="btn btn--small" onClick={() => open('quickadd', { id: packId })}>
-          Edit in Pack Studio
+          Edit in the Editor
         </button>
         <button className="btn btn--small" disabled={!card} onClick={delCard}>
           Delete card
@@ -303,7 +304,7 @@ export function CardEditor(): ReactElement {
           </table>
         </div>
         {!feed && card && <CardPanel key={card.id} packId={packId} card={card} edit={edit} highlights={cardHighlights(pack.data, card, edit)} />}
-        {!feed && card && <StylePreview card={card} hl={edit?.highlights?.length ? edit.highlights : defaultHighlights(card)} />}
+        {!feed && card && <StylePreview card={card} hl={edit?.highlights !== undefined ? edit.highlights : defaultHighlights(card)} />}
       </div>
       <div className="statusbar">
         <span>
@@ -347,15 +348,14 @@ function CardPanel({ packId, card, edit, highlights }: { packId: string; card: C
     pos += s.text.length;
   }
   const isHl = (i: number) => hlRanges.some(([a, b]) => i >= a && i < b);
-  const save = (hl: string[]) => repo.editCard(packId, card.id, { highlights: hl });
   const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   /** Select words (mouse or finger) and release: they become a green phrase. A plain tap on one word toggles it. */
   const finish = (k: number | null) => {
     const sel = window.getSelection();
-    const picked = sel?.toString().replace(/s+/g, ' ').trim() ?? '';
+    const picked = sel?.toString().replace(/\s+/g, ' ').trim() ?? '';
     const phrase = clean(picked || (k !== null ? words[k].w : ''));
     sel?.removeAllRanges();
-    if (phrase && phrase.split(' ').length <= 4) save(toggleHighlight(highlights, phrase, card.term));
+    if (phrase && phrase.split(' ').length <= 4) void repo.toggleGreen(packId, card.id, phrase, highlights);
   };
   return (
     <fieldset className="group" style={{ flex: 'none' }}>
@@ -379,8 +379,8 @@ function CardPanel({ packId, card, edit, highlights }: { packId: string; card: C
       </div>
       <div className="row" style={{ marginTop: 6 }}>
         <span className="muted grow">Green words are what Learn blanks out. Tap a word to toggle, or select several words for a phrase.</span>
-        {edit?.highlights?.length ? (
-          <button className="btn btn--small" onClick={() => repo.editCard(packId, card.id, { highlights: [] })}>
+        {edit?.highlights !== undefined ? (
+          <button className="btn btn--small" onClick={() => repo.editCard(packId, card.id, { highlights: undefined })}>
             Auto
           </button>
         ) : null}

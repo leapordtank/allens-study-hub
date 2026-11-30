@@ -115,7 +115,7 @@ export function DocumentViewer(): ReactElement {
   // Cover side / level are remembered per pack: terms for packs with terms, key words for definition-only packs
   const edits = useLive(() => repo.editsFor(id), [id]);
   const greensOf = useMemo(() => {
-    const m = new Map((edits ?? []).filter((e) => e.highlights?.length).map((e) => [e.cardId, e.highlights!]));
+    const m = new Map((edits ?? []).filter((e) => e.highlights !== undefined).map((e) => [e.cardId, e.highlights!]));
     return (c: Card) => m.get(c.id) ?? defaultHighlights(c);
   }, [edits]);
   const defaultSide: CoverSide = pack && (pack.data.studyStyle === 'defonly' || (pack.data.cards.length > 0 && pack.data.cards.every(isTermless))) ? 'keys' : 'terms';
@@ -137,8 +137,8 @@ export function DocumentViewer(): ReactElement {
     { label: 'Learn', icon: 'learn', onClick: () => open('learn', { packId: id }) },
     { label: 'Blurt', icon: 'blurt', onClick: () => open('blurt', { packId: id }) },
     { label: 'Cover', icon: 'recite', onClick: () => setCover(true) },
-    { label: 'Edit cards', icon: 'flashcards', onClick: () => open('cardeditor', { packId: id }) },
-    { label: 'Edit in Quick Add', icon: 'studio', onClick: () => open('quickadd', { id }) },
+    { label: 'Edit cards', icon: 'flashcards', onClick: () => open('quickadd', { id, view: 'cards' }) },
+    { label: 'Edit in Editor', icon: 'studio', onClick: () => open('quickadd', { id }) },
   ];
   const lessonMenu = (): MenuItem[] =>
     pack.data.lessons.map((l) => ({
@@ -155,7 +155,7 @@ export function DocumentViewer(): ReactElement {
     if (!pack) return;
     const text = el.dataset.defText ?? '';
     const term = el.dataset.defTerm ?? '';
-    const ph = phrase.replace(/s+/g, ' ').trim();
+    const ph = phrase.replace(/\s+/g, ' ').trim();
     if (!ph || ph.split(' ').length > 4) return;
     let card = pack.data.cards.find((c) => c.id === el.dataset.defCard);
     if (!card) {
@@ -164,10 +164,13 @@ export function DocumentViewer(): ReactElement {
       card = { id: cardId('D', term, text), lesson, kind: 'D', term, prompt: text };
       await repo.addCard(id, card);
     }
-    const cur = greensOf(card);
-    const n = normalize(ph);
-    const next = cur.some((h) => normalize(h) === n) ? cur.filter((h) => normalize(h) !== n) : [...cur, ph];
-    await repo.editCard(id, card.id, { highlights: filterHighlights(next, { term, prompt: text }) });
+    // only words found in this definition count (the term and its text), and quick taps never overwrite each other
+    if (!filterHighlights([ph], { term, prompt: text }).length && !greensOf(card).some((h) => normalize(h) === normalize(ph))) return;
+    await repo.toggleGreen(id, card.id, ph, greensOf(card));
+  };
+  const unGreenMark = async (el: HTMLElement, markText: string) => {
+    const card = pack?.data.cards.find((c) => c.id === el.dataset.defCard);
+    if (card) await repo.unGreen(id, card.id, markText, greensOf(card));
   };
   const onSelectUp = () => {
     const s = window.getSelection();
@@ -364,7 +367,7 @@ export function DocumentViewer(): ReactElement {
         onClick={(e) => {
           const m = (e.target as HTMLElement).closest('mark.hl');
           const el = m && defOf(m);
-          if (m && el && !cover && !window.getSelection()?.toString()) void toggleGreen(el, m.textContent ?? '');
+          if (m && el && !cover && !window.getSelection()?.toString()) void unGreenMark(el, m.textContent ?? '');
         }}
       >
         <div className="page-inner" style={{ fontSize: `calc(var(--read-size) * ${zoom / 100})` }}>
