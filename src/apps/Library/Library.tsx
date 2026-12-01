@@ -153,7 +153,10 @@ export function Library(): ReactElement {
     }
   };
 
+  const listFocused = useRef(false);
   const click = (e: React.MouseEvent, id: string) => {
+    // keys (F2, Enter, Delete) go to the list right after a click
+    (e.currentTarget as HTMLElement).closest<HTMLElement>('.listview')?.focus({ preventScroll: true });
     if (e.ctrlKey || e.metaKey) setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
     else if (e.shiftKey && anchor.current) {
       const ids = rows.map((r) => r.it.id);
@@ -238,6 +241,13 @@ export function Library(): ReactElement {
         <div
           className="listview grow"
           tabIndex={0}
+          ref={(el) => {
+            // the list has the keyboard as soon as the window opens
+            if (el && !listFocused.current) {
+              listFocused.current = true;
+              el.focus({ preventScroll: true });
+            }
+          }}
           onKeyDown={onKey}
           data-folder-id={folder ?? undefined}
           onClick={(e) => e.target === e.currentTarget && setSel([])}

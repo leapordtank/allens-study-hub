@@ -126,10 +126,10 @@ export function textToPack(text: string, title = 'Pasted reviewer'): { pack: Rev
     .map((line) => {
       const t = line.trim();
       if (!t) return '';
-      const esc = t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const esc = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       if (/^(lesson|aralin|chapter|kabanata)\b/i.test(t)) return `<h1>${esc}</h1>`;
       const bullet = t.match(/^([-•*]|\d+[.)])\s+(.*)$/);
-      if (bullet) return `<ul><li>${bullet[1].match(/\d/) ? bullet[1] + ' ' : ''}${bullet[2].replace(/&/g, '&amp;').replace(/</g, '&lt;')}</li></ul>`;
+      if (bullet) return `<ul><li>${bullet[1].match(/\d/) ? bullet[1] + ' ' : ''}${bullet[2].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</li></ul>`;
       const def = t.match(/^([^:–—]{2,60})\s*[:–—]\s+(.+)$/);
       if (def) return `<p><b>${def[1].trim()}</b>: ${def[2]}</p>`;
       if (t.length <= 60 && !/[.?!]$/.test(t) && (t === t.toUpperCase() || /\(\d+\):?$/.test(t))) return `<h2>${esc}</h2>`;

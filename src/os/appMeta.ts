@@ -34,7 +34,7 @@ export interface AppMeta {
 
 export const APPS: Record<AppId, AppMeta> = {
   today: { title: 'Today', icon: 'today', w: 520, h: 560, key: () => 'today' },
-  library: { title: 'My Library', icon: 'library', w: 760, h: 520, key: () => 'library' },
+  library: { title: 'My Library', icon: 'library', w: 760, h: 520, key: (p) => (p.pick ? `library:${p.pick}` : 'library') },
   document: { title: 'Document', icon: 'document', w: 820, h: 720, key: (p) => `doc:${p.id}` },
   learn: { title: 'Learn', icon: 'learn', w: 640, h: 600 },
   blurt: { title: 'Blurt', icon: 'blurt', w: 620, h: 600 },

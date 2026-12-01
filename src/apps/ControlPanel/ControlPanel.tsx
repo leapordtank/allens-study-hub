@@ -191,7 +191,7 @@ export function ControlPanel(): ReactElement {
             <input type="checkbox" checked={s.hideAllGreen} onChange={(e) => set('hideAllGreen', e.target.checked)} data-testid="cp-hideall" /> Always hide every green word (nothing stays visible)
           </label>
           <label className="check">
-            <input type="checkbox" checked={s.hearts} onChange={(e) => set('hearts', e.target.checked)} data-testid="cp-hearts" /> Hearts
+            <input type="checkbox" checked={s.hearts && !s.simple} disabled={s.simple} onChange={(e) => set('hearts', e.target.checked)} data-testid="cp-hearts" /> Hearts{s.simple ? ' (off while Keep it simple is on)' : ''}
           </label>
           <label className="check">
             <input type="checkbox" checked={s.lightning} onChange={(e) => set('lightning', e.target.checked)} /> Lightning rounds

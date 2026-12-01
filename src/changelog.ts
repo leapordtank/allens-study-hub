@@ -7,6 +7,32 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '4.6.0',
+    date: '2026-12-01',
+    notes: [
+      "One rule for green words on every screen (removing all of them sticks)",
+      "Question cards never show the answer",
+      "fast taps and drags in Cards",
+      "Save/Cancel when editing a card",
+      "green shows inside bold text",
+      "Explain hides the answer",
+      "drawn icons for undo/redo/star/menu",
+      "keyboard fixes (Esc ends a Learn round, Enter never skips two)",
+      "7.0, 25°C and names stay whole",
+      "early reviews no longer freeze a card",
+      "Also-accept answers work everywhere",
+      "Blurt timer stops on Check",
+      "Blurt checks each sentence on its own (no credit for words scattered over the page)",
+      "Wrong options in multiple choice match the answer's kind (years with years, names with names)",
+      "A hint never costs a coin when it can't help; the progress bar moves after your first right answer",
+      "Three wrong guesses in the one-box answer check the card",
+      "Keep it simple also hides coins on Today and the Hearts option",
+      "Cover opens its own window (My Library stays My Library); Enter and F2 work in My Library",
+      "Learn says when a reviewer has no cards yet, with an Open in Editor button",
+      "Timer never asks for browser notifications unless you tick System notification",
+    ],
+  },
+  {
     version: '4.5.0',
     date: '2026-11-30',
     notes: [

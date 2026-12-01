@@ -80,7 +80,11 @@ function DesktopIcon({
       onPointerDown={pointerDown}
       onClick={() => (phone ? d.run() : onSelect())}
       onDoubleClick={() => !phone && d.run()}
-      onKeyDown={(e) => e.key === 'Enter' && d.run()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); // no extra click afterwards (it would select the icon again and pull focus back)
+        d.run();
+      }}
       aria-label={d.label}
       data-testid={`desk-${d.id}`}
       {...lp}

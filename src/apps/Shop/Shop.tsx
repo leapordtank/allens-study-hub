@@ -41,7 +41,7 @@ export function Shop(): ReactElement {
       </div>
       <div className="statusbar">
         <span>XP: {r.xpTotal}</span>
-        <span>Best streak: {r.bestStreak} days</span>
+        <span>Best streak: {r.bestStreak} day{r.bestStreak === 1 ? '' : 's'}</span>
       </div>
     </>
   );

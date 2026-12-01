@@ -1,10 +1,9 @@
 // Reviewer rendering in the make-reviewer house style, with optional Cover mode (Recite, R9).
 import { createContext, Fragment, useContext, useMemo, useState, type ReactElement } from 'react';
 import type { Block, Card, CoverSide, Lesson, ReviewPack } from '../../types';
-import { Markup } from './Markup';
+import { GreenMarkup, Markup } from './Markup';
 import { segmentText, defTextOpts, type CoverLevel, type TextOpts } from '../../core/cover';
 import { stripMarkup } from '../../core/markup';
-import { highlightSegments } from '../../core/highlights';
 import { gradeShort } from '../../core/grade';
 import { headingCount, lessonDefs, type DefItemRef } from '../../core/blocks';
 import { open } from '../../os/wm';
@@ -107,14 +106,7 @@ function CoverText({ text, k, o }: { text: string; k: string; o?: TextOpts | nul
   const opts = o !== undefined ? o : ctx.defOpts !== undefined ? ctx.defOpts : { level: ctx.level as CoverLevel };
   const greens = ctx.defGreens ?? [];
   // green words are always visible as green (outside Cover, and in the parts of a definition that are not covered)
-  const plainGreen = () =>
-    greens.length && !/\*|__/.test(text) ? (
-      <>
-        {highlightSegments(stripMarkup(text), greens).map((x, i) => (x.hl ? <mark key={i} className="hl">{x.text}</mark> : <span key={i}>{x.text}</span>))}
-      </>
-    ) : (
-      <Markup text={text} />
-    );
+  const plainGreen = () => (greens.length ? <GreenMarkup text={text} greens={greens} /> : <Markup text={text} />);
   if (ctx.cover && !opts) return <Markup text={text} />; // Cover: green is never shown, only chips
   if (!ctx.cover) return plainGreen();
   const segs = segmentText(text, opts!);

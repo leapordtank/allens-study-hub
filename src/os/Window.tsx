@@ -8,6 +8,7 @@ import { openMenu } from './ContextMenu';
 
 export interface WinApi {
   id: string;
+  app: string;
   props: Record<string, unknown>;
   active: boolean;
   setTitle: (t: string) => void;
@@ -29,6 +30,7 @@ export function Window({ win, active, phone, children }: { win: Win; active: boo
   const [peek, setPeek] = useState(false);
   const api: WinApi = {
     id: win.id,
+    app: win.app,
     props: win.props,
     active,
     setTitle: (t) => setTitle(win.id, t),

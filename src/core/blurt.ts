@@ -1,9 +1,9 @@
 // Offline free-recall checking (R8). Grades are only suggestions; she can change any of them.
 import type { Block, Card, Lesson, StudyMode, StudyStyle } from '../types';
 import { defOnly, displayTitle } from './cardinfo';
-import { autoPicks, defaultHighlights } from './highlights';
+import { resolveHighlights } from './highlights';
 import { accepted } from './grade';
-import { looseEq } from './fuzzy';
+import { fuzzyEq, looseEq } from './fuzzy';
 import { tokens } from './normalize';
 import { contentWords } from './stopwords';
 import { blocksText, linkCard } from './blocks';
@@ -32,8 +32,7 @@ export function buildFacts(lesson: Lesson, allCards: Card[], opts: FactOpts = {}
   const cards = allCards.filter((c) => c.lesson === lesson.id);
   const style = opts.style ?? 'termdef';
   const greenOf = (c: Card): string[] => {
-    const own = opts.hlOf ? opts.hlOf(c) : defaultHighlights(c);
-    return own.length ? own : autoPicks(c).slice(0, 3);
+    return opts.hlOf ? opts.hlOf(c) : resolveHighlights(c).hl;
   };
   const mk = (id: string, term: string, def: string, card: Card | undefined, source: Fact['source']): Fact =>
     card && defOnly(card, style === 'both' ? 'termdef' : style)
@@ -98,8 +97,21 @@ function words(s: string): string[] {
   return cw.length ? cw : tokens(s);
 }
 
-function matchFact(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card>): FactResult {
+/** One fact against what he wrote: each line/sentence is checked on its own (words scattered across the page don't add up). */
+function matchFact(windows: string[][], fact: Fact, cardsById?: Map<string, Card>, common: Set<string> = new Set()): FactResult {
+  let best: FactResult | null = null;
+  const rank = (r: FactResult) => ORDER[r.grade] * 10 + r.defPct;
+  for (const w of windows.length ? windows : [[]]) {
+    const r = matchWindow(w, fact, cardsById, common);
+    if (!best || rank(r) > rank(best)) best = r;
+  }
+  return best!;
+}
+
+function matchWindow(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card>, common: Set<string> = new Set()): FactResult {
   const has = (w: string) => blurtToks.some((b) => looseEq(b, w));
+  // a term must be the term (typos ok), not just a word with the same ending ("ribosome" is not "lysosome")
+  const hasT = (w: string) => blurtToks.some((b) => fuzzyEq(b, w));
   if (fact.green?.length) {
     // definition only: each green word must be recalled (every one of its content words)
     const found = fact.green.filter((g) => {
@@ -119,7 +131,7 @@ function matchFact(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card
   let termMatched = false;
   for (const v of variants) {
     const tw = words(v);
-    if (tw.length && tw.every(has)) {
+    if (tw.length && tw.every(hasT)) {
       termMatched = true;
       tw.forEach((w) => matched.add(w));
     }
@@ -127,9 +139,10 @@ function matchFact(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card
   // the parenthetical part of a term (a year, an acronym) is optional for weighting
   const bare = fact.term.replace(/\([^)]*\)/g, ' ').trim();
   const termWords = words(bare || fact.term);
-  const termHits = termWords.filter(has);
+  const termHits = termWords.filter(hasT);
   termHits.forEach((w) => matched.add(w));
-  const defWords = [...new Set(contentWords(fact.def))];
+  // words that appear in most facts of the lesson ("cell", "process") prove nothing on their own
+  const defWords = [...new Set(contentWords(fact.def))].filter((w) => !common.has(w) || termWords.includes(w));
   const defHits = defWords.filter(has);
   defHits.forEach((w) => matched.add(w));
   const defPct = defWords.length ? defHits.length / defWords.length : termMatched ? 1 : 0;
@@ -142,9 +155,13 @@ function matchFact(blurtToks: string[], fact: Fact, cardsById?: Map<string, Card
 }
 
 export function checkBlurt(text: string, facts: Fact[], cards: Card[]): FactResult[] {
-  const toks = tokens(text);
+  const windows = text.split(/[\n.!?;]+/).map(tokens).filter((w) => w.length);
   const byId = new Map(cards.map((c) => [c.id, c]));
-  return facts.map((f) => matchFact(toks, f, byId));
+  // a word used by more than half of the facts (3 or more) is too common to count as recall
+  const df = new Map<string, number>();
+  for (const f of facts) for (const w of new Set(contentWords(`${f.term} ${f.def}`))) df.set(w, (df.get(w) ?? 0) + 1);
+  const common = new Set([...df].filter(([, n]) => n >= 3 && n > facts.length / 2).map(([w]) => w));
+  return facts.map((f) => matchFact(windows, f, byId, common));
 }
 
 const ORDER: Record<FactGrade, number> = { missed: 0, partial: 1, recalled: 2 };

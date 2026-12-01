@@ -4,7 +4,8 @@ import type { Card } from '../types';
 import { isTermless } from './cardinfo';
 import { stripMarkup } from './markup';
 import { normalize } from './normalize';
-import { answerVariants, blankAll, blankNumbered, containsPhrase } from './highlights';
+import { fuzzyEq } from './fuzzy';
+import { answerVariants, blankAll, blankNumbered, containsPhrase, findSpans } from './highlights';
 import { gradeShort } from './grade';
 import { truncate } from './questions';
 import type { Rng } from './distractors';
@@ -53,9 +54,10 @@ export function chooseBlanks(hl: string[], box: number, seen: number, opts: { al
 
 const same = (a: string, b: string) => normalize(a) === normalize(b);
 
-function blankOf(card: Card, h: string, n: number): Blank {
+function blankOf(card: Card, h: string, n: number, only = false): Blank {
   const isTerm = same(h, stripMarkup(card.term).replace(/\([^)]*\)/g, ' ').trim()) || same(h, stripMarkup(card.term));
-  return { n, answer: h, alts: isTerm ? [...(card.alts ?? []), ...answerVariants(card.term)] : undefined };
+  // "Also accept" answers belong to the term; on a card with one blank they are for that blank too
+  return { n, answer: h, alts: isTerm ? [...(card.alts ?? []), ...answerVariants(card.term)] : only && card.alts?.length ? [...card.alts] : undefined };
 }
 
 function termIsHighlight(card: Card, hl: string[]): boolean {
@@ -66,12 +68,19 @@ function termIsHighlight(card: Card, hl: string[]): boolean {
 
 /** Build the passage for a card with the chosen highlights blanked (every occurrence, every variant). */
 export function buildPassage(card: Card, hl: string[], chosen: string[], opts: { hideTerm?: boolean } = {}): DefPassage {
-  const blanks = chosen.map((h, i) => blankOf(card, h, i + 1));
+  // [1], [2], [3] in reading order (the label first, then the definition), whatever order they were chosen in
+  const at = (h: string): number => {
+    const inTerm = opts.hideTerm ? undefined : findSpans(stripMarkup(card.term), h)[0];
+    if (inTerm) return inTerm[0] - 100000;
+    return findSpans(stripMarkup(card.prompt), h)[0]?.[0] ?? 100000;
+  };
+  const ordered = [...chosen].sort((x, y) => at(x) - at(y));
+  const blanks = ordered.map((h, i) => blankOf(card, h, i + 1, chosen.length === 1));
   const answers = blanks.map((b) => ({ answer: b.answer, alts: b.alts }));
   const prompt = stripMarkup(card.prompt);
   const term = stripMarkup(card.term);
   let label: string | null = term;
-  if (opts.hideTerm || isTermless(card)) label = null;
+  if (opts.hideTerm || isTermless(card) || card.kind === 'Q') label = null;
   else if (termIsHighlight(card, hl)) {
     // the term is a green word: only show the label when its blank has nowhere else to go
     const termBlank = blanks.find((b) => b.alts);
@@ -123,6 +132,18 @@ function shuffle<T>(a: T[], rng: Rng): T[] {
 
 const words = (s: string) => normalize(s).split(' ').filter(Boolean).length;
 
+/** The kind of answer, so the wrong options look like the right one (a year next to years, a name next to names). */
+export type AnswerShape = 'year' | 'number' | 'proper' | 'short' | 'phrase';
+export function answerShape(s: string): AnswerShape {
+  const t = stripMarkup(s).trim();
+  if (/^\d{4}s?$/.test(t)) return 'year';
+  if (/\d/.test(t)) return 'number';
+  const wc = words(t);
+  if (wc >= 4) return 'phrase';
+  if (/^\p{Lu}/u.test(t) && t.split(/\s+/).every((w) => /^\p{Lu}|^(?:of|the|de|ng|sa|and|ni|y)$/u.test(w))) return 'proper';
+  return 'short';
+}
+
 /** Distractors: other cards' highlights from the same lesson first, similar length and word count. */
 function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c: Card) => string[], rng: Rng = Math.random, n = 3, avoid: string[] = []): string[] {
   const bad = new Set([...answerVariants(answer.answer, answer.alts), ...avoid].map(normalize));
@@ -134,6 +155,8 @@ function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c: Card) 
   };
   const target = answer.answer.length;
   const tw = words(answer.answer);
+  const shape = answerShape(answer.answer);
+  const cost = (v: string) => (answerShape(v) === shape ? 0 : 1000) + Math.abs(words(v) - tw) * 20 + Math.abs(v.length - target);
   const picked: string[] = [];
   const seen = new Set<string>();
   const tiers = [all.filter((c) => c.id !== card.id && c.lesson === card.lesson), all.filter((c) => c.lesson !== card.lesson)];
@@ -145,9 +168,11 @@ function defDistractors(card: Card, answer: Blank, all: Card[], hlOf: (c: Card) 
         seen.add(nv);
         return true;
       })
-      .sort((a, b) => Math.abs(words(a) - tw) * 20 + Math.abs(a.length - target) - (Math.abs(words(b) - tw) * 20 + Math.abs(b.length - target)));
+      // same kind of answer first (years with years, names with names), then similar word count and length
+      .sort((a, b) => cost(a) - cost(b));
     for (const v of shuffle(cands.slice(0, Math.max(6, n * 2)), rng)) {
       if (picked.length >= n) break;
+      if (picked.some((p) => fuzzyEq(normalize(p), normalize(v)))) continue; // no two options that are the same word
       picked.push(v);
     }
     if (picked.length >= n) break;

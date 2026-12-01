@@ -148,7 +148,8 @@ export async function initTimer(): Promise<void> {
 
 async function maybeAskNotify(): Promise<void> {
   const s = await repo.getSettings();
-  if (s.notifyAsked || typeof Notification === 'undefined' || Notification.permission !== 'default') return;
+  // only when he ticked "System notification" (Start never pops a browser prompt by itself)
+  if (!s.notify || s.notifyAsked || typeof Notification === 'undefined' || Notification.permission !== 'default') return;
   await repo.setSetting('notifyAsked', true);
   try {
     const p = await Notification.requestPermission();

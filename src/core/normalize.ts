@@ -16,7 +16,9 @@ export function normalize(s: string): string {
   });
   // periods inside abbreviations vanish (e.g. "U.S." -> "us"); everything else becomes a space
   t = t.replace(/(\p{L})\.(?=\p{L})/gu, '$1');
-  t = t.replace(/[^\p{L}\p{N}'\s]/gu, ' ');
+  // a decimal point stays ("7.0" is not "7 0" or "70"); every other mark becomes a space
+  t = t.replace(/(\p{N})\.(?=\p{N})/gu, '$1\u0000');
+  t = t.replace(/[^\p{L}\p{N}'\s\u0000]/gu, ' ').replace(/\u0000/g, '.');
   return t.replace(/\s+/g, ' ').trim();
 }
 

@@ -152,3 +152,21 @@ describe('docx export', () => {
     expect(pack.cards.find((x) => x.term.startsWith('Katipunan'))!.highlights).toBeUndefined();
   });
 });
+
+describe('one resolver for green words (every screen)', async () => {
+  const { resolveHighlights } = await import('../../src/core/highlights');
+  const card = { id: 'c', lesson: 'l', kind: 'D' as const, term: 'Mitosis', prompt: 'cell division that makes two identical daughter cells' };
+  it('an explicit [] (removed all) is never auto-picked again', () => {
+    expect(resolveHighlights(card, { highlights: [] })).toEqual({ hl: [], auto: false });
+    expect(resolveHighlights({ ...card, highlights: [] })).toEqual({ hl: [], auto: false });
+  });
+  it('his edit wins over the pack; no green words at all = auto-picks, flagged', () => {
+    expect(resolveHighlights({ ...card, highlights: ['cell division'] }, { highlights: ['daughter cells'] }).hl).toEqual(['daughter cells']);
+    const r = resolveHighlights(card);
+    expect(r.auto).toBe(true);
+    expect(r.hl.length).toBeGreaterThan(0);
+  });
+  it('Question cards never get automatic green words', () => {
+    expect(resolveHighlights({ ...card, kind: 'Q', term: 'Mitosis', prompt: 'What makes two identical cells?' }).hl).toEqual([]);
+  });
+});

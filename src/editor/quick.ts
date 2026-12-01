@@ -4,7 +4,7 @@ import type { Block, Card, Lesson, ReviewPack, StudyMode } from '../types';
 import { cardId, slugify } from '../core/ids';
 import { blocksText, headingCount, linkCard } from '../core/blocks';
 import { stripMarkup } from '../core/markup';
-import { autoPicks, filterHighlights } from '../core/highlights';
+import { autoPicks, filterHighlights, resolveHighlights } from '../core/highlights';
 import { normalize } from '../core/normalize';
 import { domRuns, runsToMarkup } from './markupHtml';
 
@@ -245,7 +245,8 @@ export function parseNotes(input: { text?: string; html?: string }, opts: ParseO
       report.termless++;
     } else {
       report.notes++;
-      if (nWords(r.text) >= 3) report.unknown.push(stripMarkup(r.text));
+      // "Notes only" means these are meant as notes: don't call them lines I didn't understand
+      if (opts.plainAsDefs !== false && nWords(r.text) >= 3) report.unknown.push(stripMarkup(r.text));
     }
   }
   report.termless += rows.filter((r) => r.kind === 'def' && !r.term && !r.highlights).length;
@@ -327,8 +328,8 @@ export function packToRows(pack: ReviewPack): QRow[] {
               origPrompt: blocksText(it.def),
               origSub: JSON.stringify(ss?.sub ?? []),
               ...(ss ? { sub: ss.sub } : {}),
-              origHl: JSON.stringify(card?.highlights ?? []),
-              highlights: card?.highlights ? [...card.highlights] : undefined,
+              origHl: JSON.stringify(card ? resolveHighlights(card).hl : []),
+              highlights: card ? [...resolveHighlights(card).hl] : undefined,
               cardId: card?.id,
               exclude: it.exclude,
               newBlock: i === 0,
@@ -437,7 +438,7 @@ export function rowsToPack(base: ReviewPack, rows: QRow[]): RowsToPackResult {
             card.prompt = prompt;
           }
           if (r.origHl === undefined || JSON.stringify(r.highlights ?? []) !== r.origHl) {
-            if (hl.length) card.highlights = hl;
+            if (r.highlights !== undefined) card.highlights = hl; // [] = he removed them all (never auto-picked again)
             else delete card.highlights;
           }
         } else if (!r.fresh) {

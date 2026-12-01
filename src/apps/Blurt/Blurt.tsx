@@ -4,7 +4,7 @@ import { open } from '../../os/wm';
 import * as repo from '../../db/repo';
 import { useLive, useSettings } from '../shared/hooks';
 import { packStyle } from '../../core/cardinfo';
-import { defaultHighlights } from '../../core/highlights';
+import { resolveHighlights } from '../../core/highlights';
 import { blurtCues, blurtScore, buildFacts, checkBlurt, nextGrade, sortResults, type FactGrade, type FactResult } from '../../core/blurt';
 import { Highlight } from '../shared/Markup';
 import { PackLessonPicker } from '../shared/Bits';
@@ -27,6 +27,9 @@ export function Blurt(): ReactElement {
   const [timer, setTimer] = useState<number | null>(null);
   const [left, setLeft] = useState(0);
   const endRef = useRef(0);
+  const leftRef = useRef(0);
+  leftRef.current = left;
+  const manual = useRef(new Set<string>()); // facts whose grade he changed by hand
   useEffect(() => {
     if (!packs?.length) return;
     const p = packs.find((x) => x.id === packId) ?? packs[0];
@@ -36,11 +39,11 @@ export function Blurt(): ReactElement {
   const pack = packs?.find((p) => p.id === packId);
   const lesson = pack?.data.lessons.find((l) => l.id === lessonId);
   const settings = useSettings();
-  const edits = useLive(() => repo.editsFor(packId), [packId]);
+  const edits = useLive(async () => (packId ? repo.editsFor(packId) : []), [packId]);
   const facts = useMemo(() => {
     if (!pack || !lesson) return [];
     const hl = new Map((edits ?? []).filter((e) => e.highlights !== undefined).map((e) => [e.cardId, e.highlights!]));
-    return buildFacts(lesson, pack.data.cards, { style: packStyle(pack.data, settings.studyStyle), hlOf: (c) => hl.get(c.id) ?? defaultHighlights(c) });
+    return buildFacts(lesson, pack.data.cards, { style: packStyle(pack.data, settings.studyStyle), hlOf: (c) => resolveHighlights(c, hl.has(c.id) ? { highlights: hl.get(c.id) } : undefined).hl });
   }, [pack, lesson, settings.studyStyle, edits]);
   useEffect(() => {
     if (lesson) win.setTitle(`Blurt - ${lesson.title}`);
@@ -49,6 +52,10 @@ export function Blurt(): ReactElement {
     if (timer === null) return;
     endRef.current = Date.now() + timer * 60000;
     setLeft(timer * 60);
+  }, [timer]);
+  useEffect(() => {
+    if (timer === null || results) return; // Check pauses the countdown (no chime on the results)
+    endRef.current = Date.now() + leftRef.current * 1000; // back to writing: carry on from where it was
     const t = window.setInterval(() => {
       const s = Math.max(0, Math.round((endRef.current - Date.now()) / 1000));
       setLeft(s);
@@ -59,7 +66,7 @@ export function Blurt(): ReactElement {
       }
     }, 500);
     return () => window.clearInterval(t);
-  }, [timer]);
+  }, [timer, results]);
 
   if (!packs) return <div className="winbody winbody--pad">Loading…</div>;
   if (!packs.length) return <div className="winbody winbody--pad">Import a reviewer first (Study menu → Import files…).</div>;
@@ -119,7 +126,7 @@ export function Blurt(): ReactElement {
                 <div className="fact" key={g.fact.id}>
                   <button
                     className={`btn fact__badge g-${g.grade}`}
-                    onClick={() => setGrades((x) => ({ ...x, [g.fact.id]: nextGrade(g.grade) }))}
+                    onClick={() => (manual.current.add(g.fact.id), setGrades((x) => ({ ...x, [g.fact.id]: nextGrade(g.grade) })))}
                     aria-label={`${LABEL[g.grade]}: ${g.fact.term}. Tap to change.`}
                     data-testid="fact-badge"
                   >
@@ -190,7 +197,8 @@ export function Blurt(): ReactElement {
           onClick={() => {
             const r = sortResults(checkBlurt(text, facts, pack.data.cards));
             setResults(r);
-            setGrades(Object.fromEntries(r.map((x) => [x.fact.id, x.grade])));
+            // keep the grades he changed by hand when he checks again after going back to writing
+            setGrades((old) => Object.fromEntries(r.map((x) => [x.fact.id, manual.current.has(x.fact.id) ? old[x.fact.id] ?? x.grade : x.grade])));
           }}
         >
           Check

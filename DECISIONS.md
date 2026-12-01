@@ -99,3 +99,11 @@ Bold is formatting only. It no longer decides green words anywhere: not at Word 
 - `tests/unit/backup.test.ts` runs in the Node environment because fake-indexeddb can't store jsdom's Blob (needed for original .docx files).
 - If `samples/*.reviewpack.json` exist, the screenshot test imports them; otherwise it uses the mini fixture, so no test is ever skipped.
 - The app icon is original pixel art drawn by `scripts/make-icons.mjs`.
+
+## Handoff spec (v4.6.0): what was done, what was left out on purpose
+
+- **One resolver for green words.** `resolveHighlights(card, edit)` in `src/core/highlights.ts` is used by every screen (Page, List, Cards, Table, Pack Studio, Document/Cover, Learn, Blurt). Order: saved edit → the pack's own list (`[]` = he removed them all, never auto-picked again) → the term when it is in the definition → up to 3 auto-picked words. Question cards never get automatic green words.
+- **Not done: bold as a green-word source (spec section 2, B08 bold part).** Allen asked for bold to be formatting only. Auto-picks use numbers, whole names ("Emilio Aguinaldo") and the longest content word, with an extra stopword list (`AUTO_HL_STOPWORDS`).
+- **Not done: B15 (keep the term header unblanked).** A green word that is also part of the term is blanked in the label too; otherwise the label gives the answer away. The answer-hiding audit tests depend on this.
+- **Not done: cross-deck shuffled interleaving (Phase 3).** Allen said no shuffle. Learn keeps its scheduled order.
+- **Phase 3 (FSRS, focus-mode launcher, hash routing, TTS)** is not in this round. The early-review deadlock (B37) is fixed in the existing scheduler without a data migration.

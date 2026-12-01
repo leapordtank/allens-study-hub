@@ -2,9 +2,15 @@
 import type { Card } from '../types';
 import { stripMarkup } from './markup';
 import { normalize } from './normalize';
-import { STOPWORDS } from './stopwords';
+import { AUTO_HL_STOPWORDS } from './stopwords';
 
-const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu;
+// a word, or one compound token: decimals (7.0), units (25°C, 50%), exponents (mc^2)
+const WORD = /(?:\d+(?:\.\d+)+(?:°[CFK]?|%)?|\d+(?:°[CFK]|%)|[\p{L}\p{N}]+(?:\^[\p{L}\p{N}]+)+|[\p{L}\p{N}][\p{L}\p{N}'’-]*)/gu;
+
+/** A green word without the sentence punctuation around it ("daughter cells." → "daughter cells"). */
+export function cleanHighlight(s: string): string {
+  return s.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}(]+/u, '').replace(/[^\p{L}\p{N})%°]+$/u, '');
+}
 
 /** Up to 3 key words from the prompt: numbers/years, proper nouns, bold words, the longest content word. */
 export function autoHighlights(card: Pick<Card, 'term' | 'prompt'>, boldWords: string[] = []): string[] {
@@ -12,21 +18,30 @@ export function autoHighlights(card: Pick<Card, 'term' | 'prompt'>, boldWords: s
   const words = [...prompt.matchAll(WORD)].map((m) => ({ w: m[0], i: m.index ?? 0 }));
   const termN = new Set(normalize(stripMarkup(card.term)).split(' '));
   const pick: string[] = [];
-  const add = (w: string) => {
+  const add = (w: string): boolean => {
     const n = normalize(w);
-    if (!n || STOPWORDS.has(n) || termN.has(n)) return;
-    if (pick.some((p) => normalize(p) === n)) return;
-    if (pick.length < 3) pick.push(w);
+    if (!n || AUTO_HL_STOPWORDS.has(n) || n.split(' ').every((x) => termN.has(x))) return false;
+    if (pick.some((p) => normalize(p) === n)) return false;
+    if (pick.length >= 3) return false;
+    pick.push(w);
+    return true;
   };
   for (const { w } of words) if (/\d/.test(w)) add(w);
-  const boldN = new Set(boldWords.flatMap((b) => normalize(b).split(' ')));
-  for (const { w } of words) if (boldN.has(normalize(w))) add(w);
-  words.forEach(({ w, i }) => {
+  // (bold is formatting only: boldWords is kept for old callers and is not used to pick green words)
+  void boldWords;
+  // names stay whole: "Emilio Aguinaldo", "Calvin Cycle" (capitalized words in a row, not at a sentence start)
+  for (let k = 0; k < words.length; k++) {
+    const { w, i } = words[k];
     const sentenceStart = i === 0 || /[.!?:]\s*$/.test(prompt.slice(0, i));
-    if (!sentenceStart && /^\p{Lu}/u.test(w) && w.length > 1) add(w);
-  });
-  const longest = [...words].filter(({ w }) => !STOPWORDS.has(normalize(w))).sort((a, b) => b.w.length - a.w.length)[0];
-  if (longest) add(longest.w);
+    if (sentenceStart || !/^\p{Lu}/u.test(w) || w.length < 2) continue;
+    let end = k;
+    while (end + 1 < words.length && end - k < 3 && /^\p{Lu}/u.test(words[end + 1].w) && /^\s+$/.test(prompt.slice(words[end].i + words[end].w.length, words[end + 1].i))) end++;
+    add(prompt.slice(i, words[end].i + words[end].w.length));
+    k = end;
+  }
+  // then the longest content words, trying the next one when a word is the term or already picked
+  const longest = words.filter(({ w }) => !AUTO_HL_STOPWORDS.has(normalize(w)) && !termN.has(normalize(w))).sort((a, b) => b.w.length - a.w.length);
+  for (const { w } of longest) if (pick.length >= 3 || add(w)) break;
   return [stripMarkup(card.term), ...pick];
 }
 
@@ -81,18 +96,11 @@ export function blankOut(text: string, word: string, blank = '____'): string {
 
 /** Split text into segments with highlight flags (for green highlighting). */
 export function highlightSegments(text: string, hl: string[]): { text: string; hl: boolean }[] {
-  const targets = hl.map((h) => normalize(h).split(' ')).filter((t) => t[0]);
-  const toks = [...text.matchAll(WORD)];
+  const toks = wordSpans(text);
   const marks: [number, number][] = [];
-  for (const t of targets) {
-    for (let i = 0; i + t.length <= toks.length; i++) {
-      if (t.every((p, k) => normalize(toks[i + k][0]) === p)) {
-        const last = toks[i + t.length - 1];
-        marks.push([toks[i].index ?? 0, (last.index ?? 0) + last[0].length]);
-      }
-    }
-  }
-  marks.sort((a, b) => a[0] - b[0]);
+  for (const h of hl) marks.push(...findSpans(text, h, toks));
+  // same start: the longer phrase wins (as in the blanks), so "Calvin cycle" is not cut to "Calvin"
+  marks.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   const out: { text: string; hl: boolean }[] = [];
   let pos = 0;
   for (const [s, e] of marks) {
@@ -112,9 +120,10 @@ export function removeInside(hl: string[], markText: string): string[] {
 
 /** Toggle one word (or phrase) in the highlight list: add it, or remove it (the term too). */
 export function toggleHighlight(hl: string[], word: string, _term?: string): string[] {
-  const n = normalize(word);
+  const w = cleanHighlight(word);
+  const n = normalize(w);
   if (!n) return hl;
-  return hl.some((h) => normalize(h) === n) ? hl.filter((h) => normalize(h) !== n) : [...hl, word];
+  return hl.some((h) => normalize(h) === n) ? hl.filter((h) => normalize(h) !== n) : [...hl, w];
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +237,7 @@ export function filterHighlights(hl: unknown, card: Pick<Card, 'term' | 'prompt'
   const out: string[] = [];
   for (const h of hl) {
     if (typeof h !== 'string') continue;
-    const t = stripMarkup(h).replace(/\s+/g, ' ').trim();
+    const t = cleanHighlight(stripMarkup(h));
     const n = normalize(t);
     const words = n.split(' ').filter(Boolean).length;
     if (!n || words > 4 || seen.has(n)) continue;
@@ -241,6 +250,24 @@ export function filterHighlights(hl: unknown, card: Pick<Card, 'term' | 'prompt'
 
 /** Default green words: the pack's highlights; else the term when it appears in the prompt (cloze);
  *  else the bold phrases of the linked reviewer definition that appear in the prompt; else none. */
+/**
+ * The ONE place that decides a card's green words, used by every screen (Page, List, Cards, Table, Pack Studio,
+ * Document/Cover, Learn, Blurt). Order: his saved edit, then the pack's own list ([] = he removed them all),
+ * then the term when it is in the definition, then up to 3 auto-picked key words (auto = true).
+ * Question cards never get automatic green words (their term is the answer).
+ */
+export function resolveHighlights(
+  card: Pick<Card, 'term' | 'prompt' | 'highlights'> & { kind?: Card['kind'] },
+  edit?: { highlights?: string[] },
+): { hl: string[]; auto: boolean } {
+  if (edit?.highlights !== undefined) return { hl: edit.highlights, auto: false };
+  if (card.highlights !== undefined) return { hl: filterHighlights(card.highlights, card), auto: false };
+  if (card.kind === 'Q') return { hl: [], auto: false };
+  const d = defaultHighlights(card);
+  if (d.length) return { hl: d, auto: false };
+  return { hl: autoPicks(card, []).slice(0, 3), auto: true };
+}
+
 export function defaultHighlights(card: Pick<Card, 'term' | 'prompt' | 'highlights'>, linkedDefMarkup?: string): string[] {
   const own = filterHighlights(card.highlights, card);
   if (own.length) return own;

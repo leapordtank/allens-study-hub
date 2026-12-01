@@ -405,7 +405,8 @@ test('a green word made in Editor shows in the Document view (an older Document 
   // 3) removing it in Editor removes it in the Document view too
   await q.locator('mark.hl').first().click();
   await expect(q.getByTestId('quick-status')).toHaveText('Saved ✓', { timeout: 8000 });
-  await expect(doc.locator('mark.hl')).toHaveCount(0);
+  // the removed word is no longer green there (the card's own green words stay)
+  await expect(doc.locator('.rv-def__def').first().locator('mark.hl').filter({ hasText: new RegExp(`^${word}$`, 'i') })).toHaveCount(0);
 });
 
 test('Cover: Type to reveal is off by default; when on, typing the word reveals it', async ({ page }) => {
@@ -472,12 +473,12 @@ test('Editor: Cards tab shows the card feed; a green word (the term too) can be 
   await expect(card.locator('mark.hl')).toHaveCount(0); // and it stays removed after saving
 });
 
-test('QA: Cover with no green words tells the student what to do', async ({ page }) => {
+test('QA: Cover covers the same green words Learn asks (auto-picked when none were chosen)', async ({ page }) => {
   await boot(page);
   await importFiles(page, [MINI]);
   const doc = await openDoc(page, pack.title);
   await doc.getByTestId('cover-mode').click();
-  await expect(doc.getByTestId('cover-hint')).toContainText('No green words yet');
+  await expect(doc.locator('.chip').first()).toBeVisible();
   await doc.getByTestId('cover-level').selectOption('3');
   await expect(doc.getByTestId('cover-hint')).toHaveCount(0);
 });
@@ -539,7 +540,41 @@ test('Right-click a green word: Remove this green word (Cards tab and Page tab)'
   });
   await e.getByTestId('write-green').click();
   await expect(e.locator('.write-page mark.hl').first()).toBeVisible();
-  await e.locator('.write-page mark.hl').first().click({ button: 'right' });
+  const before2 = await line.locator('mark.hl').count();
+  await line.locator('mark.hl').first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Remove this green word' }).click();
-  await expect(e.locator('.write-page mark.hl')).toHaveCount(0);
+  await expect(line.locator('mark.hl')).toHaveCount(before2 - 1);
+});
+
+test('Phase 1: fast taps stack; every tab shows the same green words; edit has Save/Cancel', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'My Library');
+  await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
+  await win(page, 'document').getByTestId('doc-edit').click();
+  const e = win(page, 'quickadd');
+  await e.getByTestId('view-cards').click();
+  const card = e.locator('.feedcard').first();
+  // clear, then three quick taps: all three stay green
+  await card.getByLabel('Card options').click();
+  await page.getByRole('menuitem', { name: 'Remove all green words' }).click();
+  await expect(card.locator('mark.hl')).toHaveCount(0);
+  const words = card.locator('.feedcard__text .feedword').filter({ hasText: /^\p{L}{5,}$/u });
+  const picked = [await words.nth(0).innerText(), await words.nth(1).innerText(), await words.nth(2).innerText()];
+  for (const w of picked) await card.locator('.feedcard__text .feedword', { hasText: w }).first().click();
+  await page.waitForTimeout(800);
+  await expect(card.locator('mark.hl')).toHaveCount(3);
+  // the Page tab shows the same three
+  await e.getByTestId('view-page').click();
+  for (const w of picked) await expect(e.locator('.write-page mark', { hasText: w }).first()).toBeVisible();
+  // inline edit: Cancel keeps the old text
+  await e.getByTestId('view-cards').click();
+  await card.getByLabel('Card options').click();
+  await page.getByRole('menuitem', { name: 'Edit text' }).click();
+  await card.getByLabel('Text').fill('changed text');
+  await card.getByTestId('feed-cancel').click();
+  await expect(card.locator('.feedcard__text')).not.toContainText('changed text');
+  // buttons are drawn icons, not font glyphs that can show as empty squares
+  await expect(card.getByLabel('Card options').locator('svg')).toHaveCount(1);
 });

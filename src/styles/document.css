@@ -886,10 +886,13 @@ mark.find.is-current {
 }
 .feedcard__term {
   user-select: text;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .feedcard__text {
   margin: 0.3em 0 0;
   user-select: text;
+  overflow-wrap: anywhere; /* very long words or links never push the card wider than the window */
 }
 
 .feedword {

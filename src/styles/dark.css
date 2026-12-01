@@ -55,6 +55,6 @@
 }
 :root[data-mode='dark'] .btn:disabled,
 :root[data-mode='dark'] .menu__item:disabled {
-  color: #767676;
+  color: #a0a0a0; /* readable on the dark face, still clearly off */
   text-shadow: none;
 }

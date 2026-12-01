@@ -4,7 +4,7 @@ import { buildOptions, pickDistractors, type Rng } from './distractors';
 import { stripMarkup } from './markup';
 import { normalize } from './normalize';
 import { headingCount } from './blocks';
-import { blankAll } from './highlights';
+import { answerVariants, blankAll } from './highlights';
 
 export type Dir = 'term' | 'definition';
 
@@ -178,7 +178,8 @@ export function buildFill(card: Card, word: string): FillQ | null {
   if (blankAll(hint, [word]) !== hint) return null;
   const prompt = blankAll(text, [word]);
   if (prompt === text) return null;
-  return { type: 'fill', prompt, hint, answer: word };
+  // the answer is a real spelling of the word (not "(KKK)" with its brackets)
+  return { type: 'fill', prompt, hint, answer: answerVariants(word).find((v) => !/[()]/.test(v)) ?? word };
 }
 
 /** Hint mask: first letter of each word and its length, e.g. "T_______ C_________". */
@@ -188,7 +189,9 @@ export function hintMask(answer: string): string {
     .filter(Boolean)
     .map((w) => {
       const chars = [...w];
-      return chars.map((ch, i) => (i === 0 || !/[\p{L}\p{N}]/u.test(ch) ? ch : '_')).join('');
+      // the first LETTER or digit is shown (not an opening bracket)
+      const first = chars.findIndex((ch) => /[\p{L}\p{N}]/u.test(ch));
+      return chars.map((ch, i) => (i === first || !/[\p{L}\p{N}]/u.test(ch) ? ch : '_')).join('');
     })
     .join(' ');
 }

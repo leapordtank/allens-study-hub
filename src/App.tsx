@@ -110,7 +110,7 @@ export function App(): ReactElement {
         if (simpleRef.current) return; // Keep it simple: no pop-ups
         for (const q of e.quests) {
           chime('quest');
-          toast(`Quest done: ${q.label}  +${q.xp} XP, +${q.coins} coins`);
+          toast(`Quest done: ${q.label}  +${q.xp} XP, +${q.coins} coin${q.coins === 1 ? '' : 's'}`);
         }
         if (e.levelUp) {
           chime('levelup');

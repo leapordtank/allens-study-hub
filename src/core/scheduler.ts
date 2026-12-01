@@ -21,7 +21,8 @@ export function scheduleAfterSession(
   if (opts.early && !lapsed && s.box > 0) {
     const interval = GAP[s.box] ?? 1;
     const passed = s.lastReviewed ? daysBetween(s.lastReviewed, today) : interval;
-    if (passed < interval * 0.5) return { ...s, lastReviewed: today, updatedAt: Date.now() };
+    // too early to count: keep the card exactly where it was (lastReviewed too, or it could never be promoted)
+    if (passed < interval * 0.5) return { ...s, updatedAt: Date.now() };
   }
   const next: CardState = { ...s };
   if (lapsed) {

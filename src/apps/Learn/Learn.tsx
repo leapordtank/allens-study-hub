@@ -11,6 +11,7 @@ import { Select } from '../shared/Bits';
 import { RoundRunner, type RoundResult } from './Round';
 import { RoundComplete, SpeedRun } from './Complete';
 import { Icon } from '../../os/icons';
+import { open, openEditor } from '../../os/wm';
 
 export interface LearnConfig {
   packId: string;
@@ -94,13 +95,34 @@ export function Learn(): ReactElement {
     }
   }, [cfg, packs]);
 
+  // asked for a pack that has no cards yet (a new reviewer, notes only): say so instead of opening another pack
+  const askedId = win.props.packId as string | undefined;
+  if (packs && askedId && !packs.some((p) => p.id === askedId))
+    return (
+      <div className="winbody winbody--pad" data-testid="learn-empty">
+        <p className="row">
+          <Icon name="info" size={32} /> This reviewer has no cards yet. Add a definition like <b>Term – meaning</b>, then study.
+        </p>
+        <button className="btn btn--default" onClick={() => open('quickadd', { id: askedId })} data-testid="learn-open-editor">
+          Open in Editor
+        </button>
+      </div>
+    );
   if (!packs || !cfg) return <div className="winbody winbody--pad">Loading…</div>;
   if (!packs.length)
     return (
-      <div className="winbody winbody--pad">
+      <div className="winbody winbody--pad" data-testid="learn-empty">
         <p className="row">
-          <Icon name="info" size={32} /> Import a reviewer or flashcards first (Study menu → Import files…).
+          <Icon name="info" size={32} /> No reviewers with cards yet.
         </p>
+        <div className="row" style={{ gap: 6 }}>
+          <button className="btn btn--default" onClick={() => openEditor()} data-testid="learn-open-editor">
+            Make a reviewer
+          </button>
+          <button className="btn" onClick={() => open('import')}>
+            Import files…
+          </button>
+        </div>
       </div>
     );
 
@@ -147,7 +169,8 @@ export function Learn(): ReactElement {
           const today = localDate();
           const states = await repo.statesFor(pack.id);
           const exam = pack.examDate && pack.examDate >= today ? pack.examDate : undefined;
-          let pool = pickPool(learnableCards(pack.data), states, cfg.scope, today, { examDate: exam, newCap: s.newPerDay >= 9999 ? 9999 : s.newPerDay, size: cfg.size });
+          const introducedToday = (await repo.allStates()).filter((x) => x.introduced === today).length;
+          let pool = pickPool(learnableCards(pack.data), states, cfg.scope, today, { examDate: exam, newCap: s.newPerDay >= 9999 ? 9999 : Math.max(0, s.newPerDay - introducedToday), size: cfg.size });
           if (!pool.length) pool = pickPool(learnableCards(pack.data), states, { kind: 'pack' }, today, { examDate: exam, newCap: s.newPerDay, size: cfg.size });
           if (!pool.length) pool = pickPool(learnableCards(pack.data), states, { kind: 'weakest' }, today, { newCap: 0, size: cfg.size });
           return pool.length;

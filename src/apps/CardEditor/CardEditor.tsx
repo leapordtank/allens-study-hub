@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { useWin } from '../../os/Window';
+import { Icon } from '../../os/icons';
 import * as repo from '../../db/repo';
 import { useLive } from '../shared/hooks';
 import type { Card, CardEdit, CardState } from '../../types';
@@ -14,7 +15,6 @@ import { localDate, prettyDate } from '../../core/dates';
 import { open } from '../../os/wm';
 import { menuFromElement, openMenu } from '../../os/ContextMenu';
 import { mastery } from '../../core/scheduler';
-import { defaultHighlights } from '../../core/highlights';
 import { buildPassage, chooseBlanks } from '../../core/defcards';
 
 const DUE_TIP = "Spaced repetition: the app brings this card back when you're about to forget it. You can still practise it any time.";
@@ -53,21 +53,49 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
   const savedKey = hl.join('\u0001');
   useEffect(() => setLocal(null), [savedKey]);
   const shown = local ?? hl;
+  // the latest list, so fast taps build on each other instead of on a stale render
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const justSelected = useRef(false);
   const [term, setTerm] = useState(card.term);
   const [prompt, setPrompt] = useState(card.prompt);
   const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   const toggle = (raw: string) => {
     const phrase = clean(raw.replace(/\s+/g, ' ').trim());
     if (phrase && phrase.split(' ').length <= 4) {
-      setLocal(toggleHighlight(shown, phrase));
+      const next = toggleHighlight(shownRef.current, phrase);
+      shownRef.current = next;
+      setLocal(next);
       void repo.toggleGreen(packId, card.id, phrase, hl);
     }
+  };
+  const unMark = (text: string) => {
+    const next = removeInside(shownRef.current, text);
+    shownRef.current = next;
+    setLocal(next);
+    void repo.unGreen(packId, card.id, text, hl);
+  };
+  const saveText = async () => {
+    await repo.editCard(packId, card.id, { term: term.trim(), prompt: prompt.trim() });
+    setEditing(false);
+  };
+  const cancelText = () => {
+    setTerm(card.term);
+    setPrompt(card.prompt);
+    setEditing(false);
+  };
+  const editKeys = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), cancelText());
+    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) (e.preventDefault(), e.stopPropagation(), void saveText());
   };
   const fromSelection = () => {
     const sel = window.getSelection();
     const t = sel?.toString() ?? '';
     if (!t.trim()) return;
     sel?.removeAllRanges();
+    // the click that ends this drag must not also toggle the last word
+    justSelected.current = true;
+    window.setTimeout(() => (justSelected.current = false), 0);
     toggle(t);
   };
   const show = (text: string) =>
@@ -84,16 +112,15 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
               e.clientX,
               e.clientY,
               [
-                { label: 'Remove this green word', onClick: () => (setLocal(removeInside(shown, x.text)), void repo.unGreen(packId, card.id, x.text, hl)) },
-                { label: 'Remove all green words on this card', onClick: () => (setLocal([]), void repo.editCard(packId, card.id, { highlights: [] })) },
+                { label: 'Remove this green word', onClick: () => unMark(x.text) },
+                { label: 'Remove all green words on this card', onClick: () => ((shownRef.current = []), setLocal([]), void repo.editCard(packId, card.id, { highlights: [] })) },
               ],
               'Green word',
             );
           }}
           onClick={() => {
-            if (window.getSelection()?.toString().trim()) return;
-            setLocal(removeInside(shown, x.text));
-            void repo.unGreen(packId, card.id, x.text, hl);
+            if (justSelected.current || window.getSelection()?.toString().trim()) return;
+            unMark(x.text);
           }}
         >
           {x.text}
@@ -101,7 +128,7 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
       ) : (
         <span key={i}>
           {x.text.split(/(\s+)/).map((w, k) => (
-            <span key={k} className="feedword" onClick={() => w.trim() && !window.getSelection()?.toString().trim() && toggle(w)}>
+            <span key={k} className="feedword" onClick={() => w.trim() && !justSelected.current && !window.getSelection()?.toString().trim() && toggle(w)}>
               {w}
             </span>
           ))}
@@ -112,34 +139,41 @@ function FeedCard({ packId, card, hl, starred, selected, onSelect }: { packId: s
     <div className={`feedcard${selected ? ' is-sel' : ''}`} onClick={onSelect} data-testid={`feed-${stripMarkup(card.term) || card.id}`}>
       <div className="feedcard__top">
         {editing ? (
-          <input className="field grow" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Term" />
+          <input className="field grow" value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={editKeys} aria-label="Term" />
         ) : (
           <strong className="grow feedcard__term" onMouseUp={fromSelection} onTouchEnd={() => window.setTimeout(fromSelection, 300)}>
             {stripMarkup(card.term) ? show(card.term) : <span className="muted">(definition only)</span>}
           </strong>
         )}
         <button className="btn btn--small" aria-pressed={starred} aria-label={starred ? 'Unstar card' : 'Star card'} title="Star this card" onClick={() => void repo.editCard(packId, card.id, { starred: !starred })} data-testid="star">
-          {starred ? '★' : '☆'}
+          <Icon name={starred ? 'star' : 'starOutline'} />
         </button>
         <button
           className="btn btn--small"
           aria-label="Card options"
           onClick={(e) =>
             menuFromElement(e.currentTarget, [
-              { label: editing ? 'Save text' : 'Edit text', onClick: async () => { if (editing) await repo.editCard(packId, card.id, { term: term.trim(), prompt: prompt.trim() }); setEditing(!editing); } },
+              { label: editing ? 'Save text' : 'Edit text', onClick: () => (editing ? void saveText() : setEditing(true)) },
               { label: 'Study this card', onClick: () => open('learn', { packId, cardIds: [card.id], autostart: true }) },
-              { label: 'Auto-pick green words', onClick: () => void repo.editCard(packId, card.id, { highlights: undefined }) },
-              { label: 'Remove all green words', onClick: () => void repo.editCard(packId, card.id, { highlights: [] }) },
+              { label: 'Auto-pick green words', onClick: () => (setLocal(null), void repo.editCard(packId, card.id, { highlights: undefined })) },
+              { label: 'Remove all green words', onClick: () => ((shownRef.current = []), setLocal([]), void repo.editCard(packId, card.id, { highlights: [] })) },
               { sep: true },
               { label: 'Delete', onClick: () => void repo.deleteCard(packId, card.id) },
             ], 'Card')
           }
         >
-          ⋮
+          <Icon name="more" />
         </button>
       </div>
       {editing ? (
-        <textarea className="field" style={{ width: '100%', minHeight: 70 }} value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="Text" />
+        <div onClick={(e) => e.stopPropagation()}>
+          <textarea className="field" style={{ width: '100%', minHeight: 70 }} value={prompt} autoFocus onChange={(e) => setPrompt(e.target.value)} onKeyDown={editKeys} aria-label="Text" />
+          <div className="row" style={{ gap: 6, marginTop: 4 }}>
+            <button className="btn btn--small" onClick={() => void saveText()} data-testid="feed-save">Save</button>
+            <button className="btn btn--small" onClick={cancelText} data-testid="feed-cancel">Cancel</button>
+            <span className="muted">Ctrl+Enter saves · Esc cancels</span>
+          </div>
+        </div>
       ) : (
         <p className="feedcard__text" onMouseUp={fromSelection} onTouchEnd={() => window.setTimeout(fromSelection, 300)}>
           {show(card.prompt)}
@@ -337,11 +371,11 @@ export function CardEditor(): ReactElement {
           </table>
         </div>
         {!feed && card && <CardPanel key={card.id} packId={packId} card={card} edit={edit} highlights={cardHighlights(pack.data, card, edit)} />}
-        {!feed && card && <StylePreview card={card} hl={edit?.highlights !== undefined ? edit.highlights : defaultHighlights(card)} />}
+        {!feed && card && <StylePreview card={card} hl={cardHighlights(pack.data, card, edit)} />}
       </div>
       <div className="statusbar">
         <span>
-          {rows.length} of {pack.data.cards.length} cards
+          {rows.length} of {pack.data.cards.length} card{pack.data.cards.length === 1 ? '' : 's'}
         </span>
         <span>{feed ? 'Use ⋮ on a card to edit its text. Edits keep your progress.' : 'Double-click a term or prompt to edit. Edits keep your progress.'}</span>
       </div>
@@ -424,7 +458,9 @@ function CardPanel({ packId, card, edit, highlights }: { packId: string; card: C
         <button
           className="btn btn--small"
           onClick={async () => {
-            await repo.editCard(packId, card.id, { alts: alts.split(';').map((a) => a.trim()).filter(Boolean) });
+            const clean = alts.split(';').map((a) => a.trim()).filter(Boolean);
+            setAlts(clean.join('; ')); // the box shows what was saved (no empty "; ;")
+            await repo.editCard(packId, card.id, { alts: clean });
             toast('Saved.');
           }}
         >

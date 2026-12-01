@@ -133,6 +133,11 @@ function requeue(r: Round, later: number): Round {
   return { ...r, queue: [...rest.slice(0, pos), head, ...rest.slice(pos)] };
 }
 
+/** Progress for the bar: done cards count 1, a new card answered right once counts half. */
+export function roundProgress(r: Round): number {
+  return Object.values(r.cards).reduce((a, c) => a + (c.done ? 1 : c.isNew && c.need === 1 ? 0.5 : 0), 0);
+}
+
 export interface AnswerInput {
   qtype: QType;
   correct: boolean;

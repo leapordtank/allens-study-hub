@@ -255,8 +255,8 @@ describe('highlights', () => {
     expect(hl[0]).toBe('Tejeros Convention (1897)');
     expect(hl.length).toBeLessThanOrEqual(4);
     expect(hl).toContain('22');
-    expect(hl).toContain('pangulo');
-    expect(hl).toContain('Emilio');
+    expect(hl).not.toContain('pangulo'); // bold is formatting only, never a reason to be green
+    expect(hl).toContain('Emilio Aguinaldo'); // a name stays whole
   });
   it('progressive blanking only at box ≥ 2', () => {
     const hl = ['Katipunan', 'lihim', 'Espanya'];

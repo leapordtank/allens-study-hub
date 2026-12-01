@@ -13,6 +13,7 @@ import {
   isLightning,
   pickType,
   roundOutcome,
+  roundProgress,
   setStyle,
   type AnswerStyle,
   type Round,
@@ -30,7 +31,7 @@ import {
   orderingSources,
   type Question,
 } from '../../core/questions';
-import { autoPicks, blankAll, chooseBlank, defaultHighlights } from '../../core/highlights';
+import { blankAll, chooseBlank, resolveHighlights } from '../../core/highlights';
 import {
   blankHints,
   blankPassageText,
@@ -49,20 +50,18 @@ import {
 import { addXp, comboMult, pastBedtime } from '../../core/gamify';
 import { defOnly, packStyle, styleFor } from '../../core/cardinfo';
 import { isDue } from '../../core/scheduler';
-import { lessonDefs } from '../../core/blocks';
 import { accepted, gradeLong, gradeShort } from '../../core/grade';
 import { normalize } from '../../core/normalize';
 import { stripMarkup } from '../../core/markup';
 import { coinsFor, countQuestion, loseHeart, useHint, xpFor, type QType, type Rewards } from '../../core/rewards';
 import type { IdeaUnitResult } from '../../core/ideaUnits';
 import { chime } from '../../os/sound';
-import { msgBox, confirmBox } from '../../os/Dialog';
+import { msgBox, confirmBox, toast } from '../../os/Dialog';
 import { menuFromElement } from '../../os/ContextMenu';
 import { open } from '../../os/wm';
 import { startHeartsBreak, useTimer, onBreak } from '../../os/timerService';
 import { Diff, Progress } from '../shared/Bits';
 import { Markup } from '../shared/Markup';
-import { cardHighlights } from '../shared/cardHighlights';
 import { findPassage } from './explain';
 import type { LearnConfig } from './Learn';
 
@@ -213,23 +212,16 @@ export function RoundRunner({
   const newlyMastered = useRef(0);
   const xpAtStart = useRef<number | null>(null);
 
-  // green words: his Card Editor highlights, else the pack's / default ones (term in prompt, bold phrases)
-  const defMarkup = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const l of pack.data.lessons)
-      for (const d of lessonDefs(l, pack.data.cards)) if (d.cardId) m.set(d.cardId, d.def.map((b) => ('text' in b && typeof b.text === 'string' ? b.text : '')).join(' '));
-    return m;
-  }, [pack]);
   const style = packStyle(pack.data, settings.studyStyle);
   const hideAll = settings.hideAllGreen;
   /** own green words, else default ones; `auto` = nothing of his, so the app picks key words */
   const hlInfo = useCallback(
     (c: Card): { hl: string[]; auto: boolean } => {
-      const own = edits.current.get(c.id) ?? defaultHighlights(c, defMarkup.get(c.id));
-      if (own.length) return { hl: own, auto: false };
-      return { hl: autoPicks(c, []).slice(0, 3), auto: true };
+      // one resolver for every screen: an explicit [] ("remove all green words") is respected, never auto-picked
+      const e = edits.current.get(c.id);
+      return resolveHighlights(c, e !== undefined ? { highlights: e } : undefined);
     },
-    [defMarkup],
+    [],
   );
   const hlOf = useCallback((c: Card): string[] => hlInfo(c).hl, [hlInfo]);
   const saveRef = useRef(save);
@@ -283,7 +275,8 @@ export function RoundRunner({
 
       // Definition (Gizmo) style: the card as one passage with its green words blanked
       const onlyDef = defOnly(card, styleFor(style, (st0?.seen ?? 0) + rc.tries));
-      const info = (cfg.cardStyle === 'definition' || onlyDef) && (rc.dir === 'term' || onlyDef) ? hlInfo(card) : { hl: [] as string[], auto: false };
+      // a Question card is never a passage: its term is the answer and would show as the label
+      const info = card.kind !== 'Q' && (cfg.cardStyle === 'definition' || onlyDef) && (rc.dir === 'term' || onlyDef) ? hlInfo(card) : { hl: [] as string[], auto: false };
       const hl = info.hl;
       if (hl.length && qtype !== 'order') {
         const chosen = chooseBlanks(hl, rc.box, (st0?.seen ?? 0) + rc.tries, { all: hideAll });
@@ -308,7 +301,7 @@ export function RoundRunner({
 
       let q: Question | null = null;
       if (qtype === 'type' && rc.dir === 'term' && rc.box >= 2) {
-        const hl = edits.current.get(card.id) ?? cardHighlights(pack.data, card);
+        const hl = hlOf(card);
         const b = chooseBlank(rc.box, hl, card.term);
         if (b.kind === 'def') {
           q = buildFill(card, b.word);
@@ -485,6 +478,7 @@ export function RoundRunner({
     })();
   }, [outOfHearts]);
 
+  const roundEl = useRef<HTMLDivElement>(null);
   const endRound = async () => {
     if (!(await confirmBox('End round', 'End this round now? Cards you finished are saved, and misses so far still count.', 'End round', 'Keep going'))) return;
     await save(roundRef.current);
@@ -535,15 +529,25 @@ export function RoundRunner({
   // keyboard: 1–4 options, Enter submit/continue, Esc end round
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (document.querySelector('.modal, .menu')) return;
-      const winEl = document.activeElement?.closest('.win');
-      if (winEl && !winEl.querySelector('[data-learn-round]')) return;
-      const typing = (e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA';
+      // a key already handled (the feedback box, a button) must not act twice
+      if (e.defaultPrevented || document.querySelector('.modal, .menu')) return;
+      // only the window he is working in: never another Learn window, never another app
+      const mine = roundEl.current?.closest('.win');
+      const activeWin = document.querySelector('.win.is-active') ?? document.activeElement?.closest('.win');
+      if (mine && activeWin && activeWin !== mine) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!(e.target as HTMLElement)?.isContentEditable;
+      if (e.key === 'Escape' && !typing) {
+        e.preventDefault();
+        void endRound();
+        return;
+      }
       if (fb && (e.key === 'Enter' || (e.key === ' ' && !typing))) {
         e.preventDefault();
         nextTurn(roundRef.current);
         return;
       }
+      if (tag === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return; // the button's own click does it
       if ((e.key === 'f' || e.key === 'F') && !typing && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         toggleFocus();
@@ -553,7 +557,7 @@ export function RoundRunner({
       if ((turn.q.type === 'mc' || turn.q.type === 'dmc') && /^[1-4]$/.test(e.key) && turn.revealOptions && !typing) {
         if (turn.q.type === 'dmc') {
           // the option buttons know which blank is being asked
-          document.querySelectorAll<HTMLButtonElement>('[data-testid="option"]')[Number(e.key) - 1]?.click();
+          roundEl.current?.querySelectorAll<HTMLButtonElement>('[data-testid="option"]')[Number(e.key) - 1]?.click();
           return;
         }
         const opts = turn.q.options.filter((o) => !turn.removed.includes(o));
@@ -572,6 +576,12 @@ export function RoundRunner({
 
   const hint = () => {
     if (!rewards || !canHint) return;
+    // nothing left to remove: don't spend a coin
+    if (q.type === 'mc' || q.type === 'dmc') {
+      const src0 = q.type === 'dmc' && mcStepRef.current ? mcStepRef.current : q;
+      if (!src0.options.some((o) => normalize(o) !== normalize(src0.answer) && !turn.removed.includes(o))) return void toast('No more wrong options to remove.');
+    }
+    if (turn.hintText) return void toast('The hint is already shown.');
     const h = useHint(rewards, firstHint);
     if (!h.ok) return void msgBox({ title: 'Hint', icon: 'info', text: 'You need 1 coin for a hint. Answer right on the first try to earn coins, or buy hints in the Shop.' });
     setFirstHint(false);
@@ -591,7 +601,17 @@ export function RoundRunner({
 
   const passage = card && explain ? findPassage(pack.data, card) : null;
   // Explain before answering shows the passage with the same blanks; in full only after answering
-  const explainText = passage ? (fb ? passage.text : turn.q && 'passage' in turn.q ? blankPassageText(passage.text, turn.q.passage.blanks) : blankAll(passage.text, card && stripMarkup(card.term) ? [{ answer: stripMarkup(card.term), alts: card.alts }] : [])) : '';
+  const explainText = (() => {
+    if (!passage || !card) return '';
+    if (fb) return passage.text;
+    if (turn.q && 'passage' in turn.q) return blankPassageText(passage.text, turn.q.passage.blanks);
+    // any other question: hide the answer, the term and the card's green words until he answers
+    const ans = turn.q ? stripMarkup(answerOf(turn.q)) : '';
+    if (ans.split(/\s+/).filter(Boolean).length > 6) return 'The passage shows after you answer (it has the answer in it).';
+    const term = stripMarkup(card.term);
+    const hide = [...new Set([term, ans, ...hlOf(card)].map((x) => x.trim()).filter(Boolean))].map((x) => ({ answer: x, alts: x === term ? card.alts : undefined }));
+    return blankAll(passage.text, hide);
+  })();
   const mult = comboMult(combo);
   const strip = focus ? (
     // focus mode: the strip collapses to a thin progress line
@@ -639,9 +659,9 @@ export function RoundRunner({
   const def = isDefQ(q);
 
   return (
-    <div className={`winbody${focus ? ' is-focus' : ''}`} data-learn-round style={{ padding: 4 }}>
+    <div ref={roundEl} className={`winbody${focus ? ' is-focus' : ''}`} data-learn-round style={{ padding: 4 }}>
       {strip}
-      {!focus && <Progress value={round.doneCount} max={round.poolSize} label="Cards done" />}
+      {!focus && <Progress value={roundProgress(round)} max={round.poolSize} label="Cards done" />}
       {late && (
         <div className="row" style={{ padding: '4px 2px' }} role="status" data-testid="bedtime">
           🌙 Sleep helps you remember. Finish this round and rest?
@@ -825,12 +845,18 @@ function DefQuestionView({
   // one box for every missing word, in any order
   const [entry, setEntry] = useState('');
   const [stray, setStray] = useState<string[]>([]);
+  // wrong guesses in the one box: after 3 the card is checked (no endless free guessing)
+  const misses = useRef(0);
+  useEffect(() => void (misses.current = 0), [q]);
   /** Words (one, or several split by comma / semicolon) land on the unfilled blank they match. */
   const place = (raw: string): { next: string[]; done: boolean } => {
     const next = p0Blanks(q).map((_, i) => typed[i] ?? '');
     const blanks = p0Blanks(q);
     const bad: string[] = [];
-    for (const t of raw.split(/[,;]+/).map((x) => x.trim()).filter(Boolean)) {
+    // the whole entry first: an answer can itself contain a comma ("Manila, Philippines")
+    const whole = raw.trim();
+    const wholeHit = whole && blanks.some((b, i) => !next[i].trim() && gradeShort(whole, { term: b.answer, alts: b.alts }).correct);
+    for (const t of (wholeHit ? [whole] : raw.split(/[,;]+/)).map((x) => x.trim()).filter(Boolean)) {
       const free = blanks.map((b, i) => ({ b, i })).filter(({ i }) => !next[i].trim());
       const exact = free.find(({ b }) => normalize(t) === normalize(b.answer));
       const hit = exact ?? free.find(({ b }) => gradeShort(t, { term: b.answer, alts: b.alts }).correct);
@@ -839,6 +865,7 @@ function DefQuestionView({
     }
     setTyped(next);
     setStray(bad);
+    misses.current += bad.length;
     return { next, done: next.every((x) => x.trim()) };
   };
   useEffect(() => {
@@ -1054,7 +1081,7 @@ function DefQuestionView({
                       e.stopPropagation();
                       const { next, done } = place(entry);
                       setEntry('');
-                      if (done) onSubmit(next);
+                      if (done || misses.current >= 3) onSubmit(next);
                     }
                   }}
                   placeholder={`Type a missing word (${typed.filter((t) => (t ?? '').trim()).length} of ${p.blanks.length} found), any order`}

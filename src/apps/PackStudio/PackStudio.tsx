@@ -13,7 +13,7 @@ import { formatCmd } from './RichText';
 import { blockText, blocksText, linkCard } from '../../core/blocks';
 import { stripMarkup } from '../../core/markup';
 import { cardId, slugify } from '../../core/ids';
-import { filterHighlights, highlightSegments, toggleHighlight, defaultHighlights } from '../../core/highlights';
+import { filterHighlights, highlightSegments, toggleHighlight, resolveHighlights } from '../../core/highlights';
 import { isCountList, makeCards, nextLessonId, runChecks, setCountList, type Problem } from '../../editor/packTools';
 import { exportPack } from '../shared/exportPack';
 import { Select } from '../shared/Bits';
@@ -69,7 +69,8 @@ export function PackStudio(): ReactElement {
     })();
   }, [id]);
   useEffect(() => {
-    if (item) win.setTitle(`Pack Studio - ${item.name}`);
+    // inside the Editor (Advanced tab) the Editor keeps its own title
+    if (item && win.app === 'studio') win.setTitle(`Pack Studio - ${item.name.trim() || 'Untitled'}`);
   }, [item?.name]);
 
   // ---------- save (autosave every 2 s after a change) ----------
@@ -81,8 +82,9 @@ export function PackStudio(): ReactElement {
     // Card text edits here change the card id: carry progress to the new id, and let the new text win
     for (const [oldId, newId] of idMap.current) if (oldId !== newId) await repo.carryCardId(id, oldId, newId);
     idMap.current.clear();
+    const edits = new Map((await repo.editsFor(id)).map((x) => [x.cardId, x])); // read once, not once per card
     for (const c of data.cards) {
-      const e = (await repo.editsFor(id)).find((x) => x.cardId === c.id);
+      const e = edits.get(c.id);
       if (e && (e.term !== undefined || e.prompt !== undefined || e.alts !== undefined)) await repo.editCard(id, c.id, { term: undefined, prompt: undefined, alts: undefined });
     }
     await repo.putPackData(id, data);
@@ -208,9 +210,9 @@ export function PackStudio(): ReactElement {
     const cards = pack.cards.filter((c) => c.lesson === lesson.id);
     const c = linkCard(row.term, blocksText(row.def), cards);
     if (!c) return toast('This definition has no card yet. Use "Make cards" first.');
-    const current = c.highlights?.length ? c.highlights : defaultHighlights(c);
+    const current = resolveHighlights(c).hl;
     const hl = toggleHighlight(current, text, '');
-    if (settings.boldHighlights) formatCmd('bold');
+    // green is not bold: the Marker only changes green words, never the formatting
     editCard(c, { highlights: hl });
     toast(hl.length > current.length ? `"${text}" is now a green word.` : `"${text}" is no longer a green word.`);
   };
@@ -468,10 +470,10 @@ export function PackStudio(): ReactElement {
       </div>
       <div className="toolbar" role="toolbar" aria-label="Formatting">
         <button className="btn btn--small" onClick={undo} aria-label="Undo" disabled={history.current.at <= 0}>
-          ↶
+          <Icon name="undo" />
         </button>
         <button className="btn btn--small" onClick={redo} aria-label="Redo" disabled={history.current.at >= history.current.stack.length - 1}>
-          ↷
+          <Icon name="redo" />
         </button>
         <button className="btn btn--small" onMouseDown={(e) => (e.preventDefault(), formatCmd('bold'))} aria-label="Bold" style={{ fontWeight: 'bold' }}>
           B
@@ -579,7 +581,7 @@ function HlText({ text, hl }: { text: string; hl: string[] }): ReactElement {
 function LinkedCard({ pack, lesson, row }: { pack: ReviewPack; lesson: Lesson; row: { term: string; def: Block[] } }): ReactElement {
   const c = linkCard(row.term, blocksText(row.def), pack.cards.filter((x) => x.lesson === lesson.id));
   if (!c) return <p className="muted">No card for this definition yet (Cards tab → Make cards).</p>;
-  const hl = c.highlights?.length ? c.highlights : defaultHighlights(c);
+  const hl = resolveHighlights(c).hl;
   return (
     <fieldset className="group" data-testid="linked-card">
       <legend>Linked card</legend>
@@ -608,7 +610,7 @@ function CardsPanel({
   const [selId, setSelId] = useState<string | null>(cards[0]?.id ?? null);
   const [cloze, setCloze] = useState(false);
   const cur = cards.find((c) => c.id === selId);
-  const hl = cur ? (cur.highlights?.length ? cur.highlights : defaultHighlights(cur)) : [];
+  const hl = cur ? resolveHighlights(cur).hl : [];
   return (
     <div className="studio-cards">
       <div className="row" style={{ marginBottom: 4 }}>
@@ -674,7 +676,17 @@ function CardsPanel({
               <label htmlFor="sc-prompt">{cur.kind === 'Q' ? 'Question:' : 'Definition:'}</label>
               <textarea id="sc-prompt" className="textarea" style={{ minHeight: 70 }} value={cur.prompt} onChange={(e) => setSelId(editCard(cur, { prompt: e.target.value })?.id ?? cur.id)} />
               <label htmlFor="sc-alts">Also accept:</label>
-              <input id="sc-alts" className="field" defaultValue={(cur.alts ?? []).join('; ')} onBlur={(e) => editCard(cur, { alts: e.target.value.split(';').map((a) => a.trim()).filter(Boolean) })} placeholder="separate with ;" />
+              <input
+                id="sc-alts"
+                className="field"
+                defaultValue={(cur.alts ?? []).join('; ')}
+                onBlur={(e) => {
+                  const clean = e.target.value.split(';').map((a) => a.trim()).filter(Boolean);
+                  e.target.value = clean.join('; '); // no empty "; ;" left in the box
+                  editCard(cur, { alts: clean });
+                }}
+                placeholder="separate with ;"
+              />
             </div>
             <fieldset className="group">
               <legend>Green words (what Learn blanks out)</legend>

@@ -53,7 +53,7 @@ describe('Page: removing a green mark removes the green word', () => {
     expect(el.querySelectorAll('mark')).toHaveLength(1);
     el.querySelector('mark')!.replaceWith(document.createTextNode('1892')); // un-green in the page
     const back = htmlToRows(el, rows);
-    expect(back.find((r) => r.kind === 'def')!.highlights).toBeUndefined();
+    expect(back.find((r) => r.kind === 'def')!.highlights).toEqual([]);
   });
 });
 

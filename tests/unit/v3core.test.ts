@@ -16,7 +16,12 @@ describe('early review rule', () => {
     const r = scheduleAfterSession(s, false, T, undefined, { early: true });
     expect(r.box).toBe(3);
     expect(r.due).toBe(s.due);
-    expect(r.lastReviewed).toBe(T);
+    expect(r.lastReviewed).toBe(s.lastReviewed); // kept: resetting it would trap the card forever (B37)
+  });
+  it('reviewing early every day still lets the card move up once half the interval has passed', () => {
+    let s2 = st('a', 3, { due: addDays(T, 5), lastReviewed: addDays(T, -2) });
+    for (let d = 0; d < 4; d++) s2 = scheduleAfterSession(s2, false, addDays(T, d), undefined, { early: true });
+    expect(s2.box).toBe(4);
   });
   it('a right answer after half the interval promotes normally', () => {
     const s = st('a', 3, { due: addDays(T, 3), lastReviewed: addDays(T, -4) }); // 4 of 7 days passed
@@ -192,5 +197,13 @@ describe('tapping a merged green mark', () => {
     const { removeInside } = await import('../../src/core/highlights');
     expect(removeInside(['Lihim', 'na', 'samahang'], 'Lihim na')).toEqual(['samahang']);
     expect(removeInside(['Katipunan (KKK)', 'Espanya'], 'Katipunan (KKK')).toEqual(['Espanya']);
+  });
+});
+
+describe('Question cards in a passage never show the answer as the label', async () => {
+  const { buildPassage } = await import('../../src/core/defcards');
+  it('label is null for kind Q', () => {
+    const q = { id: 'q', lesson: 'l', kind: 'Q' as const, term: 'Mitosis', prompt: 'What process makes two identical daughter cells?' };
+    expect(buildPassage(q, ['daughter cells'], ['daughter cells']).label).toBeNull();
   });
 });

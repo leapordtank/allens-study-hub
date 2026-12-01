@@ -103,7 +103,7 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
         if (t) subs.push(t);
       });
       owner.sub = subs.length ? subs : undefined;
-      owner.highlights = hl.length ? hl : undefined;
+      owner.highlights = hl;
       el.setAttribute('data-sub', '1');
     } else if (tag === 'UL' || tag === 'OL') {
       Array.from(el.children).forEach((li, i) => {
@@ -153,7 +153,7 @@ export function htmlToRows(root: HTMLElement, prev: QRow[]): QRow[] {
           kind: 'def',
           term,
           text: body,
-          highlights: keepHl.length ? keepHl : undefined,
+          highlights: keepHl, // [] when every mark was removed: saved as "no green words"
           newBlock: true,
           ...(old?.kind === 'def' ? {} : { fresh: true }),
         } as QRow);

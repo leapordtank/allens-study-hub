@@ -119,7 +119,7 @@ export function validateReviewPack(v: unknown): PackResult {
     const alts = Array.isArray(c.alts) ? c.alts.map((a) => str(a)).filter(Boolean) : undefined;
     const highlights = filterHighlights(c.highlights, { term, prompt });
     const ex = cleanExclude(c.exclude);
-    cards.push({ id, lesson, kind, term, prompt, ...(alts && alts.length ? { alts } : {}), ...(highlights.length ? { highlights } : {}), ...(ex ? { exclude: ex } : {}) });
+    cards.push({ id, lesson, kind, term, prompt, ...(alts && alts.length ? { alts } : {}), ...(highlights.length || Array.isArray(c.highlights) ? { highlights } : {}), ...(ex ? { exclude: ex } : {}) });
   }
   if (dropped) warnings.push(`${dropped} card${dropped === 1 ? '' : 's'} had no definition (or no term and no green words) and were skipped.`);
   const images: Record<string, string> = {};

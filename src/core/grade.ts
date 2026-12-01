@@ -13,19 +13,23 @@ export function accepted(card: Pick<Card, 'term' | 'alts'>): string[] {
     const t = s.replace(/\s+/g, ' ').trim();
     if (t) out.add(t);
   };
-  add(term);
-  const noParen = term.replace(/\([^)]*\)/g, ' ');
-  add(noParen);
-  for (const m of term.matchAll(/\(([^)]*)\)/g)) {
-    const inside = m[1].trim();
-    if (/^[A-Z]{2,6}$/.test(inside) || /^\d{4}$/.test(inside)) add(inside);
-  }
-  for (const base of [term, noParen]) {
-    for (const sep of [' / ', ' o ']) {
-      if (base.includes(sep)) base.split(sep).forEach(add);
+  // the term and every "Also accept" answer get the same treatment: without (…), the acronym/year in (…), either side of / or o
+  const expand = (raw: string) => {
+    add(raw);
+    const noParen = raw.replace(/\([^)]*\)/g, ' ');
+    add(noParen);
+    for (const m of raw.matchAll(/\(([^)]*)\)/g)) {
+      const inside = m[1].trim();
+      if (/^[A-Z]{2,6}$/.test(inside) || /^\d{4}$/.test(inside)) add(inside);
     }
-  }
-  for (const a of card.alts ?? []) add(stripMarkup(a));
+    for (const base of [raw, noParen]) {
+      for (const sep of [' / ', ' o ']) {
+        if (base.includes(sep)) base.split(sep).forEach(add);
+      }
+    }
+  };
+  expand(term);
+  for (const a of card.alts ?? []) expand(stripMarkup(a).trim());
   return [...out];
 }
 

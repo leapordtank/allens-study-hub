@@ -90,7 +90,7 @@ export function QuickAdd(): ReactElement {
     })();
   }, [id]);
   useEffect(() => {
-    win.setTitle(title ? `Editor - ${title}` : 'Editor');
+    win.setTitle(title.trim() ? `Editor - ${title.trim()}` : 'Editor');
   }, [title]);
 
   const reload = useCallback(async () => {
@@ -252,6 +252,7 @@ export function QuickAdd(): ReactElement {
     setBubble(null);
   };
   const autoPickAll = () => {
+    if (!rows.some((r) => r.kind === 'def')) return toast('No definitions yet. Type a line like "Term – meaning" first.');
     const next = rows.map((r) => (r.kind === 'def' && !(r.highlights ?? []).length ? { ...r, highlights: autoPicks({ term: r.term, prompt: r.text }, []).slice(0, 3) } : r));
     commit({ rows: next });
     toast('Key words picked for every definition. Tap a green word to remove it.');
@@ -333,14 +334,17 @@ export function QuickAdd(): ReactElement {
     if (e.ctrlKey && e.key === 'Enter') {
       e.preventDefault();
       void studyNow(); // Ctrl+Enter: save and study (like Anki's add shortcut)
-    } else if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !typing && selectionPhrase()) {
+    } else if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && (e.altKey || (!typing && !t.isContentEditable)) && selectionPhrase()) {
+      // plain H on the Word-style page types an "h"; Alt+H makes the selection green anywhere
       e.preventDefault();
       hideSelection();
     } else if (e.ctrlKey && !typing && e.key.toLowerCase() === 'z') {
       e.preventDefault();
+      flushPage.current(); // what he just typed on the page is part of the history first
       e.shiftKey ? redo() : undo();
     } else if (e.ctrlKey && !typing && e.key.toLowerCase() === 'y') {
       e.preventDefault();
+      flushPage.current();
       redo();
     } else if (e.key === 'Escape') {
       setEditing(null);
@@ -350,6 +354,7 @@ export function QuickAdd(): ReactElement {
 
   const studyNow = async () => {
     const pid = await save();
+    if (!latest.current.rows.some((r) => r.kind === 'def')) return toast('No cards to study yet. Type a line like "Term – meaning" first.');
     if (pid) open('learn', { packId: pid, autostart: true });
   };
 
@@ -511,7 +516,7 @@ export function QuickAdd(): ReactElement {
   const preview = selRow && (
     <div className="stack" data-testid="quick-preview">
       {(() => {
-        const hl = selRow.highlights?.length ? selRow.highlights : autoPicks(cardLike(selRow), []).slice(0, 3);
+        const hl = selRow.highlights !== undefined ? selRow.highlights : autoPicks(cardLike(selRow), []).slice(0, 3);
         const card = { id: 'p', lesson: 'x', kind: 'D' as const, term: stripMarkup(selRow.term), prompt: stripMarkup(selRow.text), alts: [] as string[] };
         const hideTerm = style === 'defonly' || !card.term; // "both" previews the term version
         const p = hl.length ? buildPassage(card, hl, chooseBlanks(hl, 0, 0, { all: settings.hideAllGreen }), { hideTerm }) : null;
@@ -781,10 +786,10 @@ export function QuickAdd(): ReactElement {
               <option value="both">Both (alternate)</option>
             </select>
             <button className="btn btn--small" onClick={undo} aria-label="Undo" disabled={hist.current.at <= 0}>
-              ↶
+              <Icon name="undo" />
             </button>
             <button className="btn btn--small" onClick={redo} aria-label="Redo" disabled={hist.current.at >= hist.current.stack.length - 1}>
-              ↷
+              <Icon name="redo" />
             </button>
             <button className="btn btn--small" onClick={autoPickAll} data-testid="quick-autopick">
               Auto-pick key words

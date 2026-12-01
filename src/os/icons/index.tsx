@@ -35,7 +35,12 @@ export type IconName =
   | 'card'
   | 'trophy'
   | 'studio'
-  | 'quest';
+  | 'quest'
+  | 'undo'
+  | 'redo'
+  | 'more'
+  | 'star'
+  | 'starOutline';
 
 const K = '#000';
 const W = '#fff';
@@ -217,6 +222,11 @@ const ICONS: Record<IconName, [string, string][]> = {
     ['#2f5fb3', 'M7 4h4v1H7zM7 7h4v1H7zM7 10h3v1H7z'],
     [K, 'M2 0h12v1H2zM2 1h1v15H2zM13 1h1v15h-1zM3 15h10v1H3z'],
   ],
+  undo: [[K, 'M1 6h1v1H1zM2 5h1v3H2zM3 4h1v5H3zM4 6h7v1H4zM11 7h2v1h-2zM12 8h2v3h-2zM11 11h2v1h-2zM6 12h6v1H6z']],
+  redo: [[K, 'M14 6h1v1h-1zM13 5h1v3h-1zM12 4h1v5h-1zM5 6h7v1h-7zM3 7h2v1h-2zM2 8h2v3h-2zM3 11h2v1h-2zM4 12h6v1h-6z']],
+  more: [[K, 'M7 2h2v2H7zM7 7h2v2H7zM7 12h2v2H7z']],
+  star: [['#f2c12e', 'M7 1h2v3H7zM6 4h4v1H6zM1 5h14v2H1zM3 7h10v1H3zM4 8h8v2H4zM3 10h4v2H3zM9 10h4v2H9zM3 12h2v2H3zM11 12h2v2h-2z']],
+  starOutline: [['#9a9a9a', 'M7 1h2v3H7zM6 4h4v1H6zM1 5h14v2H1zM3 7h10v1H3zM4 8h8v2H4zM3 10h4v2H3zM9 10h4v2H9zM3 12h2v2H3zM11 12h2v2h-2z'], ['#fff', 'M7 5h2v2H7zM5 7h6v2H5z']],
   card: [
     [W, 'M1 4h14v9H1z'],
     ['#c0392b', 'M3 6h8v1H3z'],
@@ -226,7 +236,7 @@ const ICONS: Record<IconName, [string, string][]> = {
 };
 
 export function Icon({ name, size = 16, title, className }: { name: IconName; size?: 16 | 24 | 32 | 48; title?: string; className?: string }): ReactElement {
-  const parts = ICONS[name];
+  const parts = ICONS[name] ?? ICONS.question; // never crash on an unknown name
   return (
     <svg
       className={`px ${className ?? ''}`}

@@ -11,7 +11,7 @@ import { normalize } from '../../core/normalize';
 import { exportItem, openProperties } from '../Library/actions';
 import { Icon } from '../../os/icons';
 import { coverStats } from '../../core/cover';
-import { defaultHighlights, filterHighlights } from '../../core/highlights';
+import { filterHighlights, resolveHighlights } from '../../core/highlights';
 import { cardId } from '../../core/ids';
 import { isTermless } from '../../core/cardinfo';
 import type { Card, CoverPref, CoverSide } from '../../types';
@@ -32,6 +32,8 @@ export function DocumentViewer(): ReactElement {
   const [revealAll, setRevealAll] = useState(false);
   const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  // look things up inside THIS document window only (two open documents share the same ids)
+  const byId = (x: string): HTMLElement | null => scroller.current?.querySelector<HTMLElement>(`[id="${x.replace(/"/g, '')}"]`) ?? null;
   // Ctrl + wheel and two-finger pinch zoom the document (same 60-200 % steps as the buttons)
   useEffect(() => {
     const el = scroller.current;
@@ -85,7 +87,7 @@ export function DocumentViewer(): ReactElement {
     if (!pack) return;
     const target = win.props.block as string | undefined;
     const lesson = win.props.lessonId as string | undefined;
-    const el = target ? document.getElementById(target) : lesson ? document.getElementById(`lesson-${lesson}`) : null;
+    const el = target ? byId(target) : lesson ? byId(`lesson-${lesson}`) : null;
     if (!el || !scroller.current?.contains(el)) return;
     el.scrollIntoView({ block: 'start' });
     el.classList.add('is-target');
@@ -104,8 +106,8 @@ export function DocumentViewer(): ReactElement {
     setHit(0);
   }, [find]);
   useEffect(() => {
-    document.querySelectorAll('.is-find').forEach((e) => e.classList.remove('is-find', 'is-target'));
-    const el = hits[hit] ? document.getElementById(hits[hit]) : null;
+    scroller.current?.querySelectorAll('.is-find').forEach((e) => e.classList.remove('is-find', 'is-target'));
+    const el = hits[hit] ? byId(hits[hit]) : null;
     if (el && scroller.current?.contains(el)) {
       el.classList.add('is-find', 'is-target');
       el.scrollIntoView({ block: 'center' });
@@ -116,7 +118,7 @@ export function DocumentViewer(): ReactElement {
   const edits = useLive(() => repo.editsFor(id), [id]);
   const greensOf = useMemo(() => {
     const m = new Map((edits ?? []).filter((e) => e.highlights !== undefined).map((e) => [e.cardId, e.highlights!]));
-    return (c: Card) => m.get(c.id) ?? defaultHighlights(c);
+    return (c: Card) => resolveHighlights(c, m.has(c.id) ? { highlights: m.get(c.id) } : undefined).hl;
   }, [edits]);
   const defaultSide: CoverSide = pack && (pack.data.studyStyle === 'defonly' || (pack.data.cards.length > 0 && pack.data.cards.every(isTermless))) ? 'keys' : 'terms';
   const pref: CoverPref = settings.cover?.[id] ?? { side: defaultSide, level: 1 };
@@ -144,7 +146,7 @@ export function DocumentViewer(): ReactElement {
     pack.data.lessons.map((l) => ({
       label: l.title,
       onClick: () => {
-        const el = document.getElementById(`lesson-${l.id}`);
+        const el = byId(`lesson-${l.id}`);
         if (el && scroller.current?.contains(el)) el.scrollIntoView({ block: 'start' });
         else win.setProps({ lessonId: l.id, jump: Date.now() });
       },
@@ -419,7 +421,7 @@ export function DocumentViewer(): ReactElement {
       </div>
       <div className="statusbar">
         <span>
-          {pack.data.lessons.length} lesson{pack.data.lessons.length === 1 ? '' : 's'} · {pack.data.cards.length} cards
+          {pack.data.lessons.length} lesson{pack.data.lessons.length === 1 ? '' : 's'} · {pack.data.cards.length} card{pack.data.cards.length === 1 ? '' : 's'}
         </span>
         <span>{data.item.kind === 'document' ? 'Word document' : data.item.kind === 'flashcards' ? 'Flashcard set' : 'Review pack'}</span>
       </div>

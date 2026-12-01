@@ -160,7 +160,7 @@ export function Taskbar(): ReactElement {
         <TrayTimer />
         <TrayGoal />
         {s.hearts && !s.simple && rewards && (
-          <span className="tray__btn tray__hearts" title="Hearts" data-testid="tray-hearts">
+          <span className="tray__btn tray__hearts" role="button" tabIndex={0} title={`${rewards.hearts} heart${rewards.hearts === 1 ? '' : 's'}: +1 every 10 minutes (max 15). Click for the Shop.`} onClick={() => open('shop')} onKeyDown={(e) => e.key === 'Enter' && open('shop')} data-testid="tray-hearts">
             <Icon name="heart" /> {rewards.hearts}
             {rewards.superHearts > 0 && <span style={{ color: 'var(--super-heart)' }}>+{rewards.superHearts}</span>}
           </span>
