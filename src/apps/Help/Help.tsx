@@ -23,6 +23,8 @@ const SR: string[] = [
 ];
 
 const SETTINGS: [string, string][] = [
+  ['Review dates (FSRS)', 'Learn picks when each card comes back using FSRS, a memory model that adapts to each card. Control Panel → Learn → "Remember on the due day" sets how sure you want to be (higher = more reviews). Exam cram (Learn start screen) lets you practise as much as you like without changing review dates.'],
+  ['Back button', 'Browser Back moves to the window you used before. On the desktop, Back once more leaves Study Hub.'],
   ['Keep it simple', 'Control Panel → Keep it simple. Hides coins, shop, hearts, quests, ghost race, trophies and levels. Turn it off to bring them all back; your progress is kept.'],
   ['Study style', 'Definition only (no term), Term + definition, or Both (a card with a term alternates between the two each time it is asked). Default for new packs is in Control Panel → Learn; each pack can have its own in Library → Properties.'],
   ['Card style', 'Definition (green words hidden in the whole definition) or Term (see the definition, give the term).'],

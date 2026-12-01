@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Icon } from '../../os/icons';
 import * as repo from '../../db/repo';
-import { useSettings, reducedMotion } from '../shared/hooks';
+import { useSettings, reducedMotion, usePhone } from '../shared/hooks';
 import type { Card, CardState, PackRecord } from '../../types';
 import { localDate } from '../../core/dates';
 import { newState } from '../../core/scheduler';
@@ -149,7 +149,33 @@ export function RoundRunner({
   onQuit: () => void;
 }): ReactElement {
   const settings = useSettings();
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const timer = useTimer();
+  const phone = usePhone(); // the status strip is tight on phones: Read aloud lives in the ⚙ menu there
+  // when a planned break starts during a round, pause it (once per break)
+  const [paused, setPaused] = useState(false);
+  const breakNow = onBreak(timer.state);
+  const wasBreak = useRef(breakNow);
+  useEffect(() => {
+    if (breakNow && !wasBreak.current) setPaused(true);
+    if (!breakNow) setPaused(false);
+    wasBreak.current = breakNow;
+  }, [breakNow]);
+  // read the question aloud (Web Speech, works offline with the device's voices)
+  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const speak = () => {
+    if (!canSpeak) return;
+    const el = roundEl.current?.querySelector<HTMLElement>('.qcard');
+    const text = (el?.innerText ?? '').replace(/_{2,}/g, ' blank ').replace(/\[(\d+)\]/g, ' $1 ').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = /\b(ang|ng|mga|sa|ay|na)\b/i.test(text) ? 'fil-PH' : 'en-US';
+    u.rate = 0.95;
+    window.speechSynthesis.speak(u);
+  };
+  useEffect(() => () => void (canSpeak && window.speechSynthesis.cancel()), []);
   const cards = useMemo(() => new Map(pack.data.cards.map((c) => [c.id, c])), [pack]);
   const [round, setRound] = useState(initial);
   const [rewards, setRewards] = useState<Rewards | null>(null);
@@ -204,7 +230,10 @@ export function RoundRunner({
     const exam = pack.examDate && pack.examDate >= today ? pack.examDate : undefined;
     const st: Record<string, CardState | undefined> = {};
     for (const id of Object.keys(r.cards)) st[id] = states.current.get(id);
-    const out = roundOutcome(r, st, (id) => newState(pack.id, id, today), today, exam);
+    const out = roundOutcome(r, st, (id) => newState(pack.id, id, today), today, exam, {
+      fsrs: settingsRef.current.scheduler === 'boxes' ? undefined : { retention: settingsRef.current.retention ?? 0.9 },
+      cram: !!cfg.cram,
+    });
     if (out.updates.length) await repo.putStates(out.updates);
     newlyMastered.current = out.updates.filter((u) => u.box >= 3 && (st[u.cardId]?.box ?? 0) < 3).length;
     return out.capped;
@@ -511,6 +540,7 @@ export function RoundRunner({
         { label: `${lightningOn ? '✓ ' : ''}Lightning rounds`, onClick: () => setLightningOn((h) => !h) },
         { label: `${settings.sound ? '✓ ' : ''}Sounds`, onClick: () => repo.setSetting('sound', !settings.sound) },
         { sep: true },
+        ...(canSpeak ? [{ label: 'Read the question aloud', onClick: speak, testId: 'gear-speak' }] : []),
         { label: 'End round', onClick: endRound, testId: 'gear-end' },
       ],
       'Learn options',
@@ -650,6 +680,11 @@ export function RoundRunner({
       <span data-testid="progress">
         {round.doneCount} / {round.poolSize}
       </span>
+      {canSpeak && !phone && (
+        <button className="btn btn--small btn--icon" aria-label="Read the question aloud" title="Read aloud" onClick={speak} data-testid="speak">
+          <Icon name="soundOn" />
+        </button>
+      )}
       <button className="btn btn--small btn--icon" aria-label="Options" onClick={(e) => gear(e.currentTarget)} data-testid="gear">
         ⚙
       </button>
@@ -667,9 +702,19 @@ export function RoundRunner({
           🌙 Sleep helps you remember. Finish this round and rest?
         </div>
       )}
-      {onBreak(timer.state) && (
+      {onBreak(timer.state) && !paused && (
         <div className="row" style={{ padding: '4px 2px' }} role="status">
           You&apos;re on a break 🙂 You can keep going if you want.
+        </div>
+      )}
+      {paused && (
+        // a planned break started: the round waits (breaks on a schedule beat pushing through)
+        <div className="fb" role="dialog" aria-label="Break" data-testid="learn-paused" style={{ marginTop: 4 }}>
+          <p className="fb__title">Break time. Learn is paused.</p>
+          <p style={{ margin: '4px 0' }}>Stand up, drink water, look far away. Your round waits right here.</p>
+          <button className="btn" onClick={() => setPaused(false)} data-testid="learn-resume">
+            Keep going anyway
+          </button>
         </div>
       )}
       {turn.lightning && !fb && (

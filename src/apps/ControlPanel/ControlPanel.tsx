@@ -156,6 +156,20 @@ export function ControlPanel(): ReactElement {
             {![10, 25, 50, 9999].includes(s.newPerDay) && <option value={s.newPerDay}>{s.newPerDay}</option>}
             <option value="9999">Unlimited</option>
           </Select>
+          <label>Review dates:</label>
+          <Select value={s.scheduler ?? 'fsrs'} onChange={(v) => set('scheduler', v as 'fsrs' | 'boxes')} label="Review dates" testId="cp-scheduler">
+            <option value="fsrs">FSRS: adapts to each card (recommended)</option>
+            <option value="boxes">Fixed gaps: 1, 3, 7, 14, 30, 60 days</option>
+          </Select>
+          {(s.scheduler ?? 'fsrs') === 'fsrs' && (
+            <>
+              <label htmlFor="cp-retention">Remember on the due day:</label>
+              <span className="row">
+                <input id="cp-retention" type="range" min={80} max={97} step={1} value={Math.round((s.retention ?? 0.9) * 100)} onChange={(e) => set('retention', Number(e.target.value) / 100)} data-testid="cp-retention" />
+                <span>{Math.round((s.retention ?? 0.9) * 100)}% (higher = more reviews)</span>
+              </span>
+            </>
+          )}
           <label>After a right answer:</label>
           <Select value={String(s.autoAdvanceMs > 0 && s.autoAdvanceMs < 1100 ? 700 : s.autoAdvanceMs >= 1100 ? 1500 : 0)} onChange={(v) => set('autoAdvanceMs', Number(v))} label="Auto-advance after correct" testId="cp-autoadvance">
             <option value="0">Off: I press Continue (recommended)</option>

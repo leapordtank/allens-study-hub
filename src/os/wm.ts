@@ -104,6 +104,17 @@ export function focus(id: string): void {
   set({ wins: state.wins.map((x) => (x.id === id ? { ...x, minimized: false, z: topZ() + 1 } : x)), active: id });
 }
 
+/** Show the desktop: every window goes to the taskbar (nothing is closed). */
+export function minimizeAll(): void {
+  set({ wins: state.wins.map((x) => ({ ...x, minimized: true })), active: null });
+}
+
+/** Listen to window changes (the address bar follows the front window). */
+export function subscribe(cb: () => void): () => void {
+  subs.add(cb);
+  return () => subs.delete(cb);
+}
+
 export function minimize(id: string): void {
   const wins = state.wins.map((x) => (x.id === id ? { ...x, minimized: true } : x));
   const next = wins.filter((w) => !w.minimized).sort((a, b) => b.z - a.z)[0];
@@ -159,7 +170,10 @@ export async function restoreSession(): Promise<void> {
   sizes = await repo.getWinSizes().catch(() => ({}));
   const saved = (await repo.getSession().catch(() => [])) as Win[];
   const wins = saved.filter((w) => w.app in APPS);
-  const active = [...wins].filter((w) => !w.minimized).sort((a, b) => b.z - a.z)[0]?.id ?? null;
-  set({ wins, active }, false);
-  if (!wins.some((w) => w.app === 'today')) open('today');
+  // a clean start: Today is the launcher; every other window waits on the taskbar (none are closed)
+  const today = wins.find((w) => w.app === 'today');
+  const top = wins.reduce((m, w) => Math.max(m, w.z), 0);
+  const tidy = wins.map((w) => (w === today ? { ...w, minimized: false, z: top + 1 } : { ...w, minimized: true }));
+  set({ wins: tidy, active: today?.id ?? null }, false);
+  if (!today) open('today');
 }

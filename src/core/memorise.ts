@@ -3,7 +3,7 @@
 // recognition (multiple choice, true/false, match) never gives the final mastering recall,
 // except in "Multiple choice only" mode where the box is capped at 2 until typed once.
 import type { Card, CardState } from '../types';
-import { isDue, scheduleAfterSession } from './scheduler';
+import { isDue, scheduleAfterSession, type FsrsOpts } from './scheduler';
 import type { QType } from './rewards';
 import { wordCount } from './questions';
 import { daysBetween } from './dates';
@@ -197,6 +197,7 @@ export function roundOutcome(
   base: (id: string) => CardState,
   today: string,
   examDate?: string,
+  sched: { fsrs?: FsrsOpts; cram?: boolean } = {},
 ): RoundOutcome {
   const updates: CardState[] = [];
   const lapsedIds: string[] = [];
@@ -213,10 +214,15 @@ export function roundOutcome(
       wrong: old.wrong + rc.misses,
       typedOnce: old.typedOnce || rc.typedOk,
     };
+    // Exam cram: practice only, the schedule is never touched (counts still go up)
+    if (sched.cram) {
+      updates.push({ ...counted, updatedAt: Date.now() });
+      continue;
+    }
     if (rc.done || lapsed) {
       // reviewing a card that is not due yet is an early review (never hurts the schedule)
       const early = !!states[rc.cardId] && old.box > 0 && !isDue(old, today, examDate);
-      let s = scheduleAfterSession(counted, lapsed, today, examDate, { early });
+      let s = scheduleAfterSession(counted, lapsed, today, examDate, { early, fsrs: sched.fsrs });
       if (lapsed) s = { ...s, forgottenAt: today };
       else if (rc.done) s = { ...s, forgottenAt: undefined };
       if (r.opts.style === 'mc' && !s.typedOnce && s.box >= 2) {

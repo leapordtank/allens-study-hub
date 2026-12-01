@@ -76,6 +76,8 @@ export interface CardState {
   introduced?: string; // YYYY-MM-DD the card left box 0
   typedOnce?: boolean; // answered by typing at least once (needed to pass box 2 in multiple-choice-only mode)
   forgottenAt?: string; // the "Forgotten" tag: missed on its first try in a round
+  stability?: number; // FSRS: days until the chance of remembering drops to 90%
+  difficulty?: number; // FSRS: 1 (easy) .. 10 (hard)
   updatedAt: number;
 }
 
@@ -191,6 +193,10 @@ export interface Settings {
   hideOptions: boolean;
   autoAdvanceMs: number;
   newPerDay: number;
+  /** how the next review date is picked: FSRS memory model (default) or the fixed boxes */
+  scheduler: 'fsrs' | 'boxes';
+  /** FSRS: wanted chance of remembering a card on its due date */
+  retention: number;
   sound: boolean;
   volume: number;
   autoBreaks: boolean;
@@ -240,6 +246,8 @@ export const DEFAULT_SETTINGS: Settings = {
   hideOptions: false,
   autoAdvanceMs: 0,
   newPerDay: 25,
+  scheduler: 'fsrs',
+  retention: 0.9,
   sound: true,
   volume: 0.6,
   autoBreaks: true,

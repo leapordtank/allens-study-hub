@@ -6,6 +6,7 @@ import { MenuHost } from './os/ContextMenu';
 import { DialogHost, ToastHost, msgBox, toast } from './os/Dialog';
 import { chime } from './os/sound';
 import { open, restoreSession } from './os/wm';
+import { startHashRouter } from './os/hashRouter';
 import { initTimer, setAutoOpts } from './os/timerService';
 import { setSound } from './os/sound';
 import { useSettings } from './apps/shared/hooks';
@@ -37,6 +38,8 @@ export function App(): ReactElement {
         if (id === 'shared') open('import', { shared: true });
         else open('document', { id });
       }
+      // browser Back/Forward move between windows (never out of the app)
+      startHashRouter();
       // "Open with → Study Hub" (Chromium file handlers)
       const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files: FileSystemFileHandle[] }) => void) => void } }).launchQueue;
       lq?.setConsumer(async (params) => {

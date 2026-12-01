@@ -7,6 +7,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '4.7.0',
+    date: '2026-12-01',
+    notes: [
+      "FSRS review dates (adapts to each card",
+      "Control Panel slider for how sure you want to be on the due day",
+      "old progress carries over)",
+      "Exam cram in Learn: practice as much as you want, review dates stay the same",
+      "browser Back moves between your windows instead of closing the app",
+      "a clean start: Today opens in front, your other windows wait on the taskbar",
+      "Learn pauses when a planned break starts",
+      "Read aloud button in Learn",
+    ],
+  },
+  {
     version: '4.6.0',
     date: '2026-12-01',
     notes: [

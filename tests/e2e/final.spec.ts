@@ -578,3 +578,24 @@ test('Phase 1: fast taps stack; every tab shows the same green words; edit has S
   // buttons are drawn icons, not font glyphs that can show as empty squares
   await expect(card.getByLabel('Card options').locator('svg')).toHaveCount(1);
 });
+
+test('Phase 3: browser Back moves between windows and stays in the app; FSRS slider and Exam cram are there', async ({ page }) => {
+  test.skip(isPhone(page), 'laptop');
+  await boot(page);
+  await importFiles(page, [MINI]);
+  await studyMenu(page, 'My Library');
+  await expect(page).toHaveURL(/#\/library$/);
+  await win(page, 'library').getByTestId(`item-${pack.title}`).dblclick();
+  await expect(page).toHaveURL(/#\/doc\//);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/library$/);
+  await expect(page.locator('.win.is-active[data-app="library"]')).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(page.locator('body')).toBeVisible(); // still in Study Hub
+  expect(page.url()).toContain('localhost');
+  await studyMenu(page, 'Control Panel');
+  await expect(page.getByTestId('cp-retention')).toBeVisible();
+  await studyMenu(page, 'Learn…');
+  await expect(win(page, 'learn').getByTestId('learn-cram')).toBeVisible();
+});

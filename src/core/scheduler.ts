@@ -1,6 +1,65 @@
 // Successive relearning with expanding gaps (R2, R4) and exam compression.
+// Two ways to pick the next date: FSRS (default; memory model that adapts to each card) or the fixed boxes below.
+import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card as FsrsCard } from 'ts-fsrs';
 import type { CardState } from '../types';
 import { addDays, daysBetween, maxDate } from './dates';
+
+/** FSRS options: the chance of still remembering a card on its due date (0.80–0.97). */
+export interface FsrsOpts {
+  retention: number;
+}
+
+const noon = (d: string): Date => new Date(`${d}T12:00:00`);
+
+/** Our saved state as an FSRS card. Cards that only have a box get a starting stability equal to their gap. */
+function toFsrs(s: CardState): FsrsCard {
+  if (s.box === 0 && s.stability === undefined) return createEmptyCard(noon(s.due));
+  const last = s.lastReviewed ?? addDays(s.due, -(GAP[s.box] ?? 1));
+  return {
+    ...createEmptyCard(noon(last)),
+    due: noon(s.due),
+    stability: s.stability ?? GAP[Math.max(1, s.box)] ?? 1,
+    difficulty: s.difficulty ?? 5,
+    reps: s.seen,
+    lapses: s.lapses,
+    state: State.Review,
+    last_review: noon(last),
+  };
+}
+
+/** The box (for New / Learning / Mastered labels) that matches an FSRS interval. */
+export function boxForInterval(days: number): number {
+  if (days >= 60) return 6;
+  if (days >= 30) return 5;
+  if (days >= 14) return 4;
+  if (days >= 7) return 3;
+  if (days >= 3) return 2;
+  return 1;
+}
+
+/** Next state with FSRS. Early reviews are handled by the model itself (little gain, never a reset). */
+export function scheduleFsrs(s: CardState, lapsed: boolean, today: string, examDate: string | undefined, o: FsrsOpts): CardState {
+  const f = fsrs(generatorParameters({ request_retention: Math.min(0.97, Math.max(0.8, o.retention)), enable_fuzz: false, enable_short_term: false, maximum_interval: 365 }));
+  const card = toFsrs(s);
+  const res = f.next(card, noon(today), lapsed ? Rating.Again : Rating.Good);
+  const days = Math.max(1, Math.round(res.card.scheduled_days || daysBetween(today, res.card.due.toISOString().slice(0, 10))));
+  const next: CardState = { ...s, stability: res.card.stability, difficulty: res.card.difficulty };
+  if (lapsed) {
+    next.lapses = s.lapses + 1;
+    next.lastLapse = today;
+  }
+  next.box = lapsed ? 1 : boxForInterval(days);
+  if (s.box === 0 && !s.introduced) next.introduced = today;
+  let due = addDays(today, lapsed ? 1 : days);
+  if (examDate && examDate > today) {
+    const eve = addDays(examDate, -1);
+    if (due > eve) due = maxDate(addDays(today, 1), eve);
+  }
+  next.due = due;
+  next.lastReviewed = today;
+  next.updatedAt = Date.now();
+  return next;
+}
 
 export const GAP: Record<number, number> = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30, 6: 60 };
 
@@ -14,8 +73,9 @@ export function scheduleAfterSession(
   lapsed: boolean,
   today: string,
   examDate?: string,
-  opts: { early?: boolean } = {},
+  opts: { early?: boolean; fsrs?: FsrsOpts } = {},
 ): CardState {
+  if (opts.fsrs) return scheduleFsrs(s, lapsed, today, examDate, opts.fsrs);
   // Early review (card not due yet): a miss is a normal lapse; a right answer only promotes the card
   // when at least half of its current interval has passed. Otherwise box and due date stay the same.
   if (opts.early && !lapsed && s.box > 0) {

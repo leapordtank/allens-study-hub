@@ -210,9 +210,12 @@ test('8. window manager', async ({ page }) => {
   await expect(win(page, 'timer')).toBeVisible();
   await page.waitForTimeout(400); // session is saved after a short debounce
   await page.reload();
-  await expect(win(page, 'timer')).toBeVisible();
+  // a clean start: Today (the launcher) is in front, where it was; the Timer waits on the taskbar
+  await expect(win(page, 'today')).toBeVisible();
+  await expect(win(page, 'timer')).toBeHidden();
   const b3 = (await win(page, 'today').boundingBox())!;
   expect(Math.abs(b3.x - b2.x)).toBeLessThan(3);
+  await page.getByTestId('task-timer').click();
   await win(page, 'timer').getByRole('button', { name: 'Close' }).click();
   await expect(win(page, 'timer')).toHaveCount(0);
 });

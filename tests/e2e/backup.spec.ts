@@ -49,7 +49,7 @@ test('9–10. backup → clear site data → import restores everything; then wo
   await expect(lib.getByTestId('item-Filipino')).toBeVisible();
   if (isPhone(p2)) await lib.getByTestId('item-Filipino').click();
   else await lib.getByTestId('item-Filipino').dblclick();
-  await expect(lib.getByTestId(`item-${pack.title}`)).toContainText(/[1-9]d*%/);
+  await expect(lib.getByTestId(`item-${pack.title}`)).toContainText(/[1-9]\d*%/);
   await fullMode(p2); // the Shop is hidden by Keep it simple
   await studyMenu(p2, 'Shop');
   await expect(win(p2, 'shop')).toContainText(`XP: ${xp}`);

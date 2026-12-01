@@ -23,6 +23,8 @@ export interface LearnConfig {
   sounds: boolean;
   size: number;
   cardStyle: CardStyle;
+  /** Exam cram: practice any cards; the review schedule is not changed */
+  cram?: boolean;
 }
 
 type Phase = { kind: 'start' } | { kind: 'round'; round: Round; pool: Card[]; before: number } | { kind: 'complete'; result: RoundResult; before: number; after: number } | { kind: 'speed' };
@@ -232,6 +234,9 @@ function StartDialog({ packs, cfg, setCfg, begin }: { packs: PackRecord[]; cfg: 
           </span>
           <label className="check">
             <input type="radio" name="scope" checked={scopeKind === 'missed'} onChange={() => up({ scope: { kind: 'missed' } })} /> Missed recently
+          </label>
+          <label className="check" title="Practice as much as you like before a test: review dates are not changed">
+            <input type="checkbox" checked={!!cfg.cram} onChange={(e) => up({ cram: e.target.checked })} data-testid="learn-cram" /> Exam cram (practice only, schedule stays the same)
           </label>
         </div>
       </fieldset>
